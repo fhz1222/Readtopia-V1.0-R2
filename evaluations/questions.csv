@@ -1,0 +1,31 @@
+题号,集合,类别,可回答,问题,检索范围,必要要点或缺失条件,状态
+D01,开发,中文,是,调查在哪种天气下做了几天？,lake-report-zh.pdf,六月，六个无雨日,已标注
+D02,开发,中文,是,每天在哪两个时刻测水温？使用什么设备？,lake-report-zh.pdf,上午八时、下午四时；同一支经校准的温度计,已标注
+D03,开发,中文,是,两个站点的测量深度是否一致？,lake-report-zh.pdf,两处都是水下十厘米,已标注
+D04,开发,中文,是,如何减少单次水温读数波动？,lake-report-zh.pdf,一分钟内测三次，取中位数,已标注
+D05,开发,中文,是,下午两处站点各自的平均温度是多少？比较可推广到什么时候？,lake-report-zh.pdf,岸边23.4℃、开放水面25.1℃；仅这六个无雨日,已标注
+D06,开发,中文,是,第三天哪个站点的数据被剔除？原因是什么？,lake-report-zh.pdf,第三天上午岸边站；探头在接触水面前启动计时,已标注
+D07,开发,中文,是,日照和水流能用本实验区分吗？报告做了显著性检验吗？,lake-report-zh.pdf,不能区分二者各自的贡献；未做显著性检验,已标注
+D08,开发,英文,是,Which time standard did the two trail counters use?,trail-report-en.pdf,Both used UTC,已标注
+D09,开发,英文,是,What window qualified for the error analysis?,trail-report-en.pdf,"Weekdays, 07:00–19:00",已标注
+D10,开发,英文,是,"How long was a manual counting block, and who collected it?",trail-report-en.pdf,Ten minutes; two volunteers working from the same marker,已标注
+D11,开发,英文,是,How many of the 100 manual events did each gate register?,trail-report-en.pdf,Lower: 96; upper: 89,已标注
+D12,开发,英文,是,How was one bicycle counted if both sensors registered it?,trail-report-en.pdf,As one event,已标注
+D13,开发,英文,是,"Why were minutes removed on day nine, how many, and from which devices?",trail-report-en.pdf,Branch at upper gate; 23 minutes; removed from both devices,已标注
+D14,开发,英文,是,What tolerance was allowed when aligning timestamps?,trail-report-en.pdf,Two seconds,已标注
+D15,开发,资料不足,否,第二天的平均风速是多少？,lake-report-zh.pdf,原文没有记录风速，缺少计算日均值的原始记录,已标注
+D16,开发,资料不足,否,How many unique individuals visited on day five?,trail-report-en.pdf,Identities were not recorded; passages cannot identify unique visitors,已标注
+H01,封存,中文,是,,,,已封存
+H02,封存,中文,是,,,,已封存
+H03,封存,中文,是,,,,已封存
+H04,封存,中文,是,,,,已封存
+H05,封存,英文,是,,,,已封存
+H06,封存,英文,是,,,,已封存
+H07,封存,英文,是,,,,已封存
+H08,封存,英文,是,,,,已封存
+H09,封存,资料不足,否,,,,已封存
+H10,封存,资料不足,否,,,,已封存
+V01,视觉,图例,是,,,,待标注
+V02,视觉,数值,是,,,,待标注
+V03,视觉,坐标轴,是,,,,待标注
+V04,视觉,实验条件,是,,,,待标注

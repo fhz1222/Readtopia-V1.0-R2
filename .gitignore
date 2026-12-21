@@ -1,0 +1,19 @@
+/.local/
+/data/
+/models/
+/.venv/
+/frontend/node_modules/
+/frontend/dist/
+/test-results/
+/playwright-report/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.sqlite*
+.env*
+/evaluations/heldout/
+# Original design bundle is private pending asset review
+/docs/Readtopia.pdf
+/docs/Readtopia.html
+/private/
+*.log
