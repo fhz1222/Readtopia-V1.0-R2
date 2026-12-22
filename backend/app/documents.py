@@ -77,7 +77,7 @@ class Anchor(Input):
         if self.page is None:
             if self.first or self.last or self.rects or self.version != "txt-raw-v1":
                 raise ValueError("Invalid TXT anchor")
-        elif not self.first or not self.last or self.first >= self.last or not self.rects or self.version != NORMALIZATION:
+        elif not self.first or not self.last or self.first >= self.last or self.version != NORMALIZATION:
             raise ValueError("Invalid PDF anchor")
         if any(x1 >= x2 or y1 >= y2 for x1, y1, x2, y2 in self.rects):
             raise ValueError("Empty PDF rectangle")
@@ -93,9 +93,31 @@ class Ask(Input):
     def validate_sources(self):
         if not self.question.strip() or sum(len(a.quote) for a in self.selection) > MAX_SOURCE_LENGTH:
             raise ValueError("Invalid question or oversized selection")
-        if any(a.sha != self.sha for a in self.selection):
+        if any(a.sha != self.sha or (a.page is not None and not a.rects) for a in self.selection):
             raise ValueError("Selection is outside the requested book")
         return self
+
+
+class BookAsk(Input):
+    sha: Digest
+    question: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    selection: list[Anchor] = Field(default_factory=list, max_length=4)
+    through_page: int | None = Field(default=None, ge=1, le=10_000)
+    through_offset: int | None = Field(default=None, ge=0, le=MAX_UPLOAD)
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if self.selection:
+            Ask(sha=self.sha, question=self.question, selection=self.selection)
+            if self.through_page is not None or self.through_offset is not None:
+                raise ValueError("Choose selection or book scope")
+        return self
+
+
+class Progress(Input):
+    page: int = Field(ge=1, le=10_000)
+    top: FiniteFloat = Field(ge=0)
+    left: FiniteFloat = Field(ge=0)
 
 
 def find_book(connection, sha):
@@ -221,6 +243,7 @@ def read_sources(connection, directory, ask):
 
 
 def paragraph_spans(content, limit=650):
-    for paragraph in re.finditer(r"[^\n]+(?:\n[^\n]+)*", content):
+    # Treat CRLF as a line break without changing the original character offsets.
+    for paragraph in re.finditer(r"[^\r\n]+(?:(?:\r\n|\r|\n)[^\r\n]+)*", content):
         for start in range(paragraph.start(), paragraph.end(), limit):
             yield start, min(start + limit, paragraph.end())

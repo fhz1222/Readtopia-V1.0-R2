@@ -1,16 +1,16 @@
-# Readtopia · 第一周本地预览
+# Readtopia · 第三周本地预览
 
-Readtopia 可以在 Windows 本地打开文本型 PDF 和 UTF-8 TXT。选中原文后，麻薯使用本地模型解释。点击出处可回到对应选段，再用「返回阅读位置」回到前一个视图。Ollama 离线时，阅读与原文摘录仍可使用。
+Readtopia 可以在 Windows 本地管理并继续阅读文本型 PDF 和 UTF-8 TXT。阅读台支持选文解释、单文档证据和引用回跳。回到湖畔露台，可以用阅读获得的阳光换种子，种植作物并遇见幼崽。Ollama 离线时，阅读、原文摘录和菜园仍可使用。
 
 ## 启动
 
 需要 Python 3.12、uv 和 Node.js 22.13 或更新版本。在项目目录运行一次安装脚本，前端和后端分别使用 `package-lock.json` 与 `uv.lock`。
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithEmbeddings
 ```
 
-双击 [start-readtopia.cmd](start-readtopia.cmd) 启动并打开浏览器。服务只监听 `http://127.0.0.1:8765`，首次自动创建并迁移 SQLite。按 Ctrl+C 退出。用下面的命令可启动服务而不打开浏览器。
+`-WithEmbeddings` 把 MiniLM 多语言向量模型下载到 `.local/embeddings`。运行时只读取本地缓存。未安装权重时可使用关键词检索，安装后重启服务即可启用融合。双击 [start-readtopia.cmd](start-readtopia.cmd) 启动并打开浏览器。服务只监听 `http://127.0.0.1:8765`，自动创建并迁移 SQLite。按 Ctrl+C 退出。用下面的命令可启动服务而不打开浏览器。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -NoBrowser
@@ -40,7 +40,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/ollama.ps1 -Pull
 
 - 从左侧打开中文单栏、英文双栏或 TXT 样本，也可打开自己的文件。样本中的试验与数值是为定位和评测编写的虚构数据。每次最多读取 32 MiB。加密或损坏的 PDF 显示打开失败原因，扫描页保留原版式。
 - 拖选一段原文，可跨相邻已加载页面。在伴读栏填问题并点击「解释选段」。右栏按页显示选文。点击引用后，准确定位时标亮原句，遇到无法唯一匹配的重复句时显示页级提示。
-- 第一周按第 5 节 Day 1–6 排期交付。第 4.2 节的整书混合检索、检索不足后的查询改写和 SSE 分别按 Day 10–13 排期实施。正式书架、发现、花园和养成也在后续阶段。
+- 已导入的书保存在个人书架。再次打开时恢复页码和滚动位置。清除选文后可向当前文档提问，选择已读范围或整篇。回答逐条显示，生成中可停止，结束后可重试。
+- [第二周记录](docs/Week-2.md)汇总书架、检索和流式回答验收。
+- [第三周记录](docs/Week-3.md)汇总家园、前台阅读奖励、菜园、动物档案和插画来源。
+- [Day 22–24 记录](docs/Week-4-Discovery.md)汇总小蓝发现卡、知识花园、回顾排期及离线流程。
 
 ## 验证
 

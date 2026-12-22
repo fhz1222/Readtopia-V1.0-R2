@@ -1,0 +1,281 @@
+{
+  "recall_at_5": {
+    "bm25": 1.0,
+    "dense": 1.0,
+    "rrf": 1.0
+  },
+  "questions": [
+    {
+      "id": "D01",
+      "ms": 4656,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D02",
+      "ms": 9,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D03",
+      "ms": 7,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D04",
+      "ms": 8,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D05",
+      "ms": 9,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D06",
+      "ms": 8,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D07",
+      "ms": 9,
+      "required": 2,
+      "bm25": {
+        "hit": 2,
+        "missed": []
+      },
+      "dense": {
+        "hit": 2,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 2,
+        "missed": []
+      }
+    },
+    {
+      "id": "D08",
+      "ms": 177,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D09",
+      "ms": 5,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D10",
+      "ms": 7,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D11",
+      "ms": 6,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D12",
+      "ms": 6,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D13",
+      "ms": 8,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D14",
+      "ms": 6,
+      "required": 1,
+      "bm25": {
+        "hit": 1,
+        "missed": []
+      },
+      "dense": {
+        "hit": 1,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 1,
+        "missed": []
+      }
+    },
+    {
+      "id": "D15",
+      "ms": 7,
+      "required": 0,
+      "bm25": {
+        "hit": 0,
+        "missed": []
+      },
+      "dense": {
+        "hit": 0,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 0,
+        "missed": []
+      }
+    },
+    {
+      "id": "D16",
+      "ms": 6,
+      "required": 0,
+      "bm25": {
+        "hit": 0,
+        "missed": []
+      },
+      "dense": {
+        "hit": 0,
+        "missed": []
+      },
+      "rrf": {
+        "hit": 0,
+        "missed": []
+      }
+    }
+  ]
+}

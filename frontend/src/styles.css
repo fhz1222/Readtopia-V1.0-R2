@@ -42,6 +42,14 @@ h3 { margin: 0; font-size: 13px; font-weight: 650; }
 .sample strong, .sample small { display: block; }
 .sample strong { font-size: 13px; }
 .sample small { font-size: 11px; margin-top: 3px; }
+.shelf-search { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+.library-entry { display: flex; align-items: center; gap: 2px; font-size: 13px; }
+.library-entry .sample { min-width: 0; }
+.library-entry .sample span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.remove-book { flex: 0 0 24px; color: var(--muted); border-radius: 4px; }
+.remove-book:hover { background: var(--pale); }
+.range-control { margin-top: 8px; }
+.range-control select { border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
 .book-mark { flex: none; width: 26px; height: 36px; border-radius: 3px 6px 6px 3px; background: #a3c4ae; box-shadow: inset 4px 0 #0002; }
 .book-mark.en { background: #acc5cf; }
 .book-mark.txt { background: #e2c89e; }

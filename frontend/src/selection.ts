@@ -85,3 +85,20 @@ export function readTxtSelection(sha: string, node: HTMLElement, raw: string, ra
   if (start >= end) return []
   return [{ ...interval(chars, start, end), sha, version: TXT_VERSION, page: null, first: null, last: null, rects: [] }]
 }
+
+export function visibleTxtEnd(node: HTMLElement, raw: string, bottom: number) {
+  const text = node.firstChild
+  if (!(text instanceof Text)) return 0
+  const range = document.createRange()
+  let low = 0
+  let high = raw.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    range.setStart(text, mid)
+    range.setEnd(text, mid + 1)
+    if (range.getBoundingClientRect().top < bottom) low = mid + 1
+    else high = mid
+  }
+  if (low < raw.length && /[\uDC00-\uDFFF]/.test(raw[low])) low--
+  return [...raw.slice(0, low)].length
+}

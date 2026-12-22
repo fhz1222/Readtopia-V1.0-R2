@@ -1,7 +1,33 @@
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, type PDFPageProxy } from 'pdfjs-dist'
+import { normalize, PDF_VERSION } from './anchors'
+import { json } from './api'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 GlobalWorkerOptions.workerSrc = worker
+
+export async function extractPage(page: PDFPageProxy) {
+  const extracted = await page.getTextContent({ disableNormalization: true })
+  const items = extracted.items.flatMap((item) => 'str' in item ? [{
+    str: item.str, transform: item.transform, width: item.width, height: item.height, hasEOL: item.hasEOL,
+  }] : [])
+  const map = normalize(items)
+  return { extracted, map, payload: {
+    version: PDF_VERSION, text: map.text, items,
+    reverseMap: map.characters.map(({ first, last }) => first ? [first, last] : null),
+  } }
+}
+
+export async function indexRange(sha: string, pdf: Awaited<ReturnType<typeof loadPdf>['promise']>, last: number,
+  signal: AbortSignal, report: (message: string) => void) {
+  const indexed = new Set(await json<number[]>('/books/' + sha + '/pages', 'GET', undefined, signal))
+  for (let number = 1; number <= last; number++) {
+    signal.throwIfAborted()
+    if (indexed.has(number)) continue
+    report('正在索引第 ' + number + ' / ' + last + ' 页')
+    const { payload } = await extractPage(await pdf.getPage(number))
+    await json('/books/' + sha + '/pages/' + number, 'PUT', payload, signal)
+  }
+}
 
 export function loadPdf(data: Uint8Array) {
   return getDocument({

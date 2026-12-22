@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
-import { normalize, PDF_VERSION, type Anchor, type Rect } from './anchors'
+import type { Anchor, Rect } from './anchors'
 import { json, type Book } from './api'
+import { extractPage } from './pdf'
 import { relocate, type VisiblePage } from './selection'
 import type { PageViewport } from 'pdfjs-dist'
 
@@ -54,7 +55,7 @@ function PdfPage({ book, pdf, number, zoom, rotation, pages, jump, onLocate }: P
     async function render() {
       const page = await pdf.getPage(number)
       const viewport = page.getViewport({ scale: zoom, rotation: (page.rotate + rotation) % 360 })
-      const extracted = await page.getTextContent({ disableNormalization: true })
+      const { extracted, map, payload } = await extractPage(page)
       if (disposed) return
       setSize({ width: viewport.width, height: viewport.height })
       const ratio = window.devicePixelRatio || 1
@@ -67,17 +68,10 @@ function PdfPage({ book, pdf, number, zoom, rotation, pages, jump, onLocate }: P
       text = new TextLayer({ textContentSource: extracted, container: layer, viewport })
       await Promise.all([rendering.promise, text.render()])
       if (disposed) return
-      const items = extracted.items.flatMap((item) => 'str' in item ? [{
-        str: item.str, transform: item.transform, width: item.width, height: item.height, hasEOL: item.hasEOL,
-      }] : [])
-      const map = normalize(items)
       const current: VisiblePage = {
         number, viewport, map, layer, nodes: text.textDivs,
         indexed: () => {
-          indexed ??= json('/books/' + book.sha + '/pages/' + number, 'PUT', {
-            version: PDF_VERSION, text: map.text, items,
-            reverseMap: map.characters.map(({ first, last }) => first ? [first, last] : null),
-          }).catch((failure: unknown) => {
+          indexed ??= json('/books/' + book.sha + '/pages/' + number, 'PUT', payload).catch((failure: unknown) => {
             indexed = undefined
             throw failure
           })

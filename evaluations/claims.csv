@@ -1,1 +1,35 @@
 ﻿运行ID,题号,关键断言,引用ID,证据支持0或1,要点覆盖,错误类型,是否阻断,理由
+W2-20261221-145220,D01,调查在六个无雨日开展。,S1,1,部分,要点遗漏,否,漏答六月
+W2-20261221-145220,D02,每天上午八时和下午四时各记录一次水温，所有读数使用同一支经校准的温度计。,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D03,两处站点均在水面下十厘米处测量，因此比较的是相同深度的水温。,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D04,通过采用三次读数的中位数来减少单次读数波动的影响。,S1,1,部分,要点遗漏,否,漏答同一分钟内采集
+W2-20261221-145220,D05,下午两处站点各自的平均温度分别是：岸边站为二十三点四摄氏度，开放水面站为二十五点一摄氏度。这个比较只适用于这六个无雨日。,S2,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D06,第三天上午的岸边站读数被排除，原因是探头在接触水面前启动了计时。,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D07,报告没有进行显著性检验，且观测设计无法区分日照与水流各自对下午温差的贡献。,S1 S3,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D08,Both devices logged timestamps in UTC.,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D09,Only weekday observations between 07:00 and 19:00 qualified for the error analysis.,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D10,"A manual counting block lasted ten minutes, and it was collected by two volunteers.",S1,1,部分,要点遗漏,否,漏答同一标记点
+W2-20261221-145220,D11,"The lower gate registered 96 of 100 manual events, and the upper gate registered 89 of 100 manual events.",S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D12,A passing bicycle was counted as one event even when two sensors detected it.,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D13,"On day nine, a fallen branch blocked the upper gate for twenty-three minutes. Those minutes were excluded from both devices to preserve a matched comparison.",S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D14,Two seconds.,S1,1,是,,否,所引片段直接支持断言
+W2-20261221-145220,D15,当前材料不足,,,是,,否,改写一次后仍不足，未生成引用
+W2-20261221-145220,D16,当前材料不足,,,是,,否,改写一次后仍不足，未生成引用
+W2-20261222-094658,D01,调查在六月的六个无雨日开展。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D02,每天上午八时和下午四时各记录一次水温，所有读数使用同一支经校准的温度计。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D03,两处站点均在水面下十厘米处测量，因此比较的是相同深度的水温。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D04,重复读数在同一分钟内采集，最终记录采用三次读数的中位数，以减少单次读数波动的影响。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D05,岸边站在下午的平均水温为二十三点四摄氏度，开放水面站为二十五点一摄氏度。这个比较只适用于这六个无雨日。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D06,第三天上午的岸边站读数被排除，原因是探头在接触水面前启动了计时。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D07,观测设计无法区分日照与水流各自对下午温差的贡献。,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D07,本报告没有采用显著性检验。,S2,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D08,"Both devices logged timestamps in UTC, and the clocks were checked each morning against the same reference clock.",S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D09,Only weekday observations between 07:00 and 19:00 were included in the error analysis.,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D10,Manual counts were collected in ten-minute blocks by two volunteers who worked from the same trail marker.,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D11,The lower gate registered 96 of 100 manual events.,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D11,The upper gate registered 89 of 100 manual events under the same inclusion rule.,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D12,A passing bicycle was counted as one event even when two sensors detected it.,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D13,"On day nine, a fallen branch blocked the upper gate for twenty-three minutes. Those minutes were excluded from both devices to preserve a matched comparison.",S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D14,A secondary review aligned manual notes with sensor timestamps using a tolerance of two seconds.,S1,1,是,,否,摘录与对应原文一致，已逐题复核
+W2-20261222-094658,D15,当前材料不足,,,是,,否,改写后仍不足，无引文
+W2-20261222-094658,D16,当前材料不足,,,是,,否,改写后仍不足，无引文

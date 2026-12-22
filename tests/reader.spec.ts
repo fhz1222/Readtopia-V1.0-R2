@@ -2,6 +2,11 @@ import { expect, test, type Page } from '../frontend/node_modules/@playwright/te
 
 const pageText = (page: Page, n: number) => page.locator('[data-page="' + n + '"][data-ready] .textLayer span')
 
+async function openLibrary(page: Page) {
+  await page.goto('/')
+  await page.getByRole('button', { name: '书房', exact: true }).click()
+}
+
 async function mark(page: Page, from: { page: number; text: string; occurrence?: number; edge?: boolean },
     to = from) {
   await expect(pageText(page, from.page).filter({ hasText: from.text }).nth(from.occurrence ?? 0)).toBeAttached()
@@ -34,7 +39,7 @@ async function ask(page: Page) {
 test('Chinese PDF selection, zoom, rotation, citation and return', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/')
+  await openLibrary(page)
   await page.getByRole('button', { name: /湖畔水温观测/ }).click()
   const live = process.env.READTOPIA_LIVE_TEST === '1'
   const original = live ? '调查在六月的六个无雨日开展。' : '未记录风速。'
@@ -55,6 +60,7 @@ test('Chinese PDF selection, zoom, rotation, citation and return', async ({ page
   await page.getByRole('button', { name: '下一页' }).click()
   await page.getByRole('button', { name: /^原文 S1/ }).click()
   await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
+  if (live) await expect(page.getByText(/麻薯留下了爪印/)).toBeVisible()
   await expect(page.locator('[data-page="1"] .citation-rect')).toHaveCount(1)
   for (const operation of ['放大', '旋转 90 度']) {
     await page.getByRole('button', { name: operation }).click()
@@ -83,7 +89,7 @@ test('Chinese PDF selection, zoom, rotation, citation and return', async ({ page
 
 test('English double column duplicate and cross-page citation', async ({ page }, info) => {
   test.skip(process.env.READTOPIA_LIVE_TEST === '1', 'Offline fallback regression')
-  await page.goto('/')
+  await openLibrary(page)
   await page.getByRole('button', { name: /Trail Sensor Pilot/ }).click()
   await mark(page, { page: 1, text: 'Rainfall was not logged.', occurrence: 1 })
   await page.screenshot({ path: info.outputPath('english-reader.png') })
@@ -101,7 +107,7 @@ test('English double column duplicate and cross-page citation', async ({ page },
 
 test('UTF-8 selection preserves Unicode code-point offsets', async ({ page }) => {
   test.skip(process.env.READTOPIA_LIVE_TEST === '1', 'Offline fallback regression')
-  await page.goto('/')
+  await openLibrary(page)
   await page.getByRole('button', { name: /露台阅读札记/ }).click()
   const original = page.locator('.txt-page')
   await expect(original).toContainText('☕')
@@ -119,11 +125,18 @@ test('UTF-8 selection preserves Unicode code-point offsets', async ({ page }) =>
   await page.getByRole('button', { name: /^原文 S1/ }).click()
   await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('先读原文。')
+  await page.getByRole('button', { name: '返回阅读位置' }).click()
+  await page.getByRole('button', { name: '家园', exact: true }).click()
+  await page.getByRole('button', { name: '查看来信' }).click()
+  await page.locator('.home-choices section').filter({ hasText: '先读原文。' })
+    .getByRole('button', { name: '阅读原文' }).click()
+  await expect(page.getByText(/小蓝留下了一枚羽毛/)).toBeVisible()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('先读原文。')
 })
 
 test('five source positions in each PDF', async ({ page }) => {
   test.skip(process.env.READTOPIA_LIVE_TEST === '1', 'Offline citation regression')
-  await page.goto('/')
+  await openLibrary(page)
   const samples = [
     { label: /湖畔水温观测/, positions: [
       { page: 1, text: '六个无雨日' }, { page: 1, text: '水面下十厘米' },
@@ -138,15 +151,87 @@ test('five source positions in each PDF', async ({ page }) => {
   ]
   for (const sample of samples) {
     await page.getByRole('button', { name: sample.label }).click()
+    const pageNumber = page.getByRole('spinbutton', { name: '页码' })
+    await expect(pageNumber).toBeVisible()
+    await pageNumber.fill('1')
     for (const position of sample.positions) {
       await mark(page, position)
-      const content = page.waitForResponse((response) => response.url().endsWith('/api/chat/explain'))
+      const submitted = page.waitForRequest((request) => request.url().endsWith('/api/chat/stream'))
       await ask(page)
-      const answer = await (await content).json()
-      expect(answer.citations.S1).toMatchObject({ page: position.page, quote: position.text })
+      expect((await submitted).postDataJSON().selection[0]).toMatchObject({ page: position.page, quote: position.text })
       await page.getByRole('button', { name: /^原文 S1/ }).click()
       await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
       await expect(page.locator('[data-page="' + position.page + '"] .citation-rect').first()).toBeVisible()
     }
   }
+})
+
+test('bookshelf deduplicates and restores progress after reload', async ({ page }) => {
+  test.skip(process.env.READTOPIA_LIVE_TEST === '1', 'Library regression')
+  await openLibrary(page)
+  await page.getByRole('button', { name: /湖畔水温观测/ }).click()
+  const number = page.getByRole('spinbutton', { name: '页码' })
+  await expect(number).toBeVisible()
+  const saved = page.waitForResponse(response => response.url().endsWith('/progress') &&
+    response.request().postDataJSON().page === 2 && response.ok())
+  await number.fill('2')
+  await saved
+  await page.reload()
+  await page.getByRole('button', { name: '书房', exact: true }).click()
+  await page.getByRole('textbox', { name: '搜索书架' }).fill('lake-report')
+  const entry = page.getByRole('button', { name: 'lake-report-zh.pdf', exact: true })
+  await expect(entry).toHaveCount(1)
+  await entry.click()
+  await expect(number).toHaveValue('2')
+  const firstPageSaved = page.waitForResponse(r => r.url().endsWith('/progress') &&
+    r.request().postDataJSON().page === 1 && r.ok())
+  await number.fill('1')
+  await firstPageSaved
+  await page.getByRole('button', { name: '家园', exact: true }).click()
+  await page.getByRole('button', { name: '继续阅读', exact: true }).click()
+  await expect(number).toHaveValue('1')
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByText('鹿苔已放下缎带书签', { exact: true })).toBeVisible()
+})
+
+test('whole-document stream scopes PDF pages and allows stopping and retrying', async ({ page }) => {
+  test.skip(process.env.READTOPIA_LIVE_TEST === '1', 'Stream control regression')
+  await openLibrary(page)
+  await page.getByRole('button', { name: /Trail Sensor Pilot/ }).click()
+  await expect(page.getByRole('spinbutton', { name: '页码' })).toBeVisible()
+  await page.getByRole('combobox', { name: /检索范围/ }).selectOption('book')
+  await page.getByLabel('向麻薯提问').fill('Which time standard did both devices use?')
+  let release: () => void = () => {}
+  const pause = new Promise<void>(resolve => { release = resolve })
+  let firstAttempt = true
+  await page.route('**/api/chat/stream', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ through_page: 2, selection: [] })
+    if (firstAttempt) {
+      firstAttempt = false
+      await pause
+      await route.abort().catch(() => {})
+    } else await route.continue()
+  })
+  const initial = page.waitForRequest('**/api/chat/stream')
+  await page.getByRole('button', { name: '询问当前文档' }).click()
+  await initial
+  await page.getByRole('button', { name: '停止', exact: true }).click()
+  release()
+  await expect(page.getByRole('alert')).toContainText('已停止')
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByRole('button', { name: /^原文 S1/ })).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: /^原文 S1/ }).click()
+  await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
+})
+
+test('real model streams a whole-document answer with a clickable source', async ({ page }) => {
+  test.skip(process.env.READTOPIA_LIVE_TEST !== '1', 'Requires local Ollama')
+  await openLibrary(page)
+  await page.getByRole('button', { name: /Trail Sensor Pilot/ }).click()
+  await page.getByRole('combobox', { name: /检索范围/ }).selectOption('book')
+  await page.getByLabel('向麻薯提问').fill('Which time standard did the two trail counters use?')
+  await page.getByRole('button', { name: '询问当前文档' }).click()
+  await expect(page.locator('.answer')).toContainText('UTC', { timeout: 130_000 })
+  await page.getByRole('button', { name: /^原文 S1/ }).click()
+  await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
 })
