@@ -1,0 +1,272 @@
+[
+  {
+    "id": -1,
+    "sample": "zh",
+    "title": "两个水温站早上差得少，下午也一样吗？",
+    "hint": "把报告里两个时段的读数放在一起看。",
+    "body": "这份样本里，上午的平均温差不超过 0.5°C，下午开放水面比岸边高 1.7°C。这个比较只覆盖记录中的六个无雨日。",
+    "book": "湖畔水温观测记录",
+    "anchors": [
+      {
+        "sha": "095aa181b3342a7ac21c2fc9c35964c7119aba4c2354b411c7c272abee490e0a",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 201,
+        "end": 252,
+        "quote": "岸边站在下午的平均水温为二十三点四摄氏度，开放水面站为二十五点一摄氏度。这个比较只适用于这六个无雨日。",
+        "before": "复读数在同一分钟内采集，最终记录采用三次读数的中位数，以减少单次读数波动的影响。\n\n初步结果\n\n",
+        "after": "\n\n上午两处站点的平均温差没有超过零点五摄氏度。观测设计无法区分日照与水流各自对下午温差的贡献。",
+        "first": [
+          19,
+          0
+        ],
+        "last": [
+          20,
+          9
+        ],
+        "rects": []
+      },
+      {
+        "sha": "095aa181b3342a7ac21c2fc9c35964c7119aba4c2354b411c7c272abee490e0a",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 254,
+        "end": 276,
+        "quote": "上午两处站点的平均温差没有超过零点五摄氏度。",
+        "before": "午的平均水温为二十三点四摄氏度，开放水面站为二十五点一摄氏度。这个比较只适用于这六个无雨日。\n\n",
+        "after": "观测设计无法区分日照与水流各自对下午温差的贡献。\n\n01",
+        "first": [
+          21,
+          0
+        ],
+        "last": [
+          21,
+          22
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -2,
+    "sample": "en",
+    "title": "一根倒下的树枝，为什么让两台计数器各少算了 23 分钟？",
+    "hint": "只有一个入口被挡住，两台设备的统计时段都变了。",
+    "body": "第九天，上方入口被倒下的树枝挡了 23 分钟。报告对两台设备都剔除了这段时间，让比较覆盖同一时段。",
+    "book": "Trail Sensor Pilot",
+    "anchors": [
+      {
+        "sha": "be69853c3ac44e60db0de4a45efff84842ce3db9fdf88947b33ab2dba40074c6",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 2,
+        "start": 85,
+        "end": 242,
+        "quote": "On day nine, a fallen branch blocked the upper gate for twenty-three minutes. Those minutes were excluded from both devices to preserve a matched comparison.",
+        "before": "ONAL DATA\n\nTrail Sensor Pilot\n\nQuality control\n\n",
+        "after": "\n\nA secondary review aligned manual notes with s",
+        "first": [
+          10,
+          0
+        ],
+        "last": [
+          13,
+          30
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -3,
+    "sample": "zh",
+    "title": "同一分钟量三次水温，最后留下哪一个数字？",
+    "hint": "翻到观测设计，找找研究者如何处理单次读数的波动。",
+    "body": "记录采用三次读数的中位数。报告选这个办法来减少单次读数波动的影响。",
+    "book": "湖畔水温观测记录",
+    "anchors": [
+      {
+        "sha": "095aa181b3342a7ac21c2fc9c35964c7119aba4c2354b411c7c272abee490e0a",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 152,
+        "end": 193,
+        "quote": "重复读数在同一分钟内采集，最终记录采用三次读数的中位数，以减少单次读数波动的影响。",
+        "before": "水面站位于栈桥外侧。两处站点均在水面下十厘米处测量，因此比较的是相同深度的水温。\n\n未记录风速。",
+        "after": "\n\n初步结果\n\n岸边站在下午的平均水温为二十三点四摄氏度，开放水面站为二十五点一摄氏度。这个比较",
+        "first": [
+          14,
+          6
+        ],
+        "last": [
+          15,
+          5
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -4,
+    "sample": "en",
+    "title": "两只传感器都看见同一辆自行车，记录里算几次？",
+    "hint": "报告对经过事件有专门的计数规则。",
+    "body": "只算一次。报告还把误触发与漏检分别记录。",
+    "book": "Trail Sensor Pilot",
+    "anchors": [
+      {
+        "sha": "be69853c3ac44e60db0de4a45efff84842ce3db9fdf88947b33ab2dba40074c6",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 660,
+        "end": 797,
+        "quote": "False triggers were reported separately from missed events. A passing bicycle was counted as one event even when two sensors detected it.",
+        "before": "0 manual events under the same inclusion rule.\n\n",
+        "after": "\n\nRainfall was not logged. The authors therefore",
+        "first": [
+          29,
+          0
+        ],
+        "last": [
+          32,
+          12
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -5,
+    "sample": "zh",
+    "title": "一条被剔除的水温为什么还留在记录里？",
+    "hint": "第三天早上，问题出在探头接触水面之前。",
+    "body": "探头碰到水面之前就启动了计时，报告因此排除了第三天早上的岸边读数。原始数值和剔除原因仍留在记录中，可以复查。",
+    "book": "湖畔水温观测记录",
+    "anchors": [
+      {
+        "sha": "095aa181b3342a7ac21c2fc9c35964c7119aba4c2354b411c7c272abee490e0a",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 2,
+        "start": 41,
+        "end": 88,
+        "quote": "第三天上午的岸边站读数被排除，原因是探头在接触水面前启动了计时。记录中保留原始读数及剔除原因。",
+        "before": "READTOPIA / 评测样本 · 虚构观测\n\n湖畔水温观测记录\n\n数据质量\n\n",
+        "after": "\n\n未记录风速。因为缺少这项数据，报告无法判断风速变化是否与温差同步。\n\n本报告没有采用显著性检",
+        "first": [
+          10,
+          0
+        ],
+        "last": [
+          11,
+          5
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -6,
+    "sample": "en",
+    "title": "计数器记下的是经过次数，为什么算不出有多少访客？",
+    "hint": "看看这项试验有没有留下用于辨认个人的信息。",
+    "body": "试验没有记录访问者身份，所以只能描述经过次数。研究者无法用这些记录估算有多少不同的人走过这条路。",
+    "book": "Trail Sensor Pilot",
+    "anchors": [
+      {
+        "sha": "be69853c3ac44e60db0de4a45efff84842ce3db9fdf88947b33ab2dba40074c6",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 2,
+        "start": 350,
+        "end": 487,
+        "quote": "The pilot did not record visitor identities. The counts describe passages and cannot estimate how many unique individuals used the trail.",
+        "before": "amps using a tolerance of two seconds.\n\nLimits\n\n",
+        "after": "\n\nA future study would add an independent refere",
+        "first": [
+          20,
+          0
+        ],
+        "last": [
+          23,
+          10
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -7,
+    "sample": "zh",
+    "title": "下午开放水面温度更高，能从记录里算出日照贡献了多少吗？",
+    "hint": "把下午的读数和观测设计的限制放在一起。",
+    "body": "这份记录只能给出两处站点在六个无雨日的比较。它的设计无法区分日照和水流各自对下午温差的贡献。",
+    "book": "湖畔水温观测记录",
+    "anchors": [
+      {
+        "sha": "095aa181b3342a7ac21c2fc9c35964c7119aba4c2354b411c7c272abee490e0a",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 201,
+        "end": 252,
+        "quote": "岸边站在下午的平均水温为二十三点四摄氏度，开放水面站为二十五点一摄氏度。这个比较只适用于这六个无雨日。",
+        "before": "复读数在同一分钟内采集，最终记录采用三次读数的中位数，以减少单次读数波动的影响。\n\n初步结果\n\n",
+        "after": "\n\n上午两处站点的平均温差没有超过零点五摄氏度。观测设计无法区分日照与水流各自对下午温差的贡献。",
+        "first": [
+          19,
+          0
+        ],
+        "last": [
+          20,
+          9
+        ],
+        "rects": []
+      },
+      {
+        "sha": "095aa181b3342a7ac21c2fc9c35964c7119aba4c2354b411c7c272abee490e0a",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 276,
+        "end": 300,
+        "quote": "观测设计无法区分日照与水流各自对下午温差的贡献。",
+        "before": "二十五点一摄氏度。这个比较只适用于这六个无雨日。\n\n上午两处站点的平均温差没有超过零点五摄氏度。",
+        "after": "\n\n01",
+        "first": [
+          21,
+          22
+        ],
+        "last": [
+          22,
+          4
+        ],
+        "rects": []
+      }
+    ]
+  },
+  {
+    "id": -8,
+    "sample": "en",
+    "title": "试验观察了 14 天，误差分析用了 14 天的所有记录吗？",
+    "hint": "查看书里列出的星期和时段条件。",
+    "body": "试验持续 14 天，误差分析只用了工作日 07:00 至 19:00 的观察数据。",
+    "book": "Trail Sensor Pilot",
+    "anchors": [
+      {
+        "sha": "be69853c3ac44e60db0de4a45efff84842ce3db9fdf88947b33ab2dba40074c6",
+        "version": "pdfjs-5.4.624-n1",
+        "page": 1,
+        "start": 251,
+        "end": 382,
+        "quote": "The observation window lasted fourteen days. Only weekday observations between 07:00 and 19:00 were included in the error analysis.",
+        "before": "each morning against the same reference clock.\n\n",
+        "after": "\n\nRainfall was not logged. Manual counts were co",
+        "first": [
+          15,
+          0
+        ],
+        "last": [
+          18,
+          9
+        ],
+        "rects": []
+      }
+    ]
+  }
+]

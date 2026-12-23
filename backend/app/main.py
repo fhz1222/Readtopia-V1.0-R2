@@ -1,7 +1,7 @@
-import json
+import asyncio
 import secrets
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 from urllib.parse import unquote
 
@@ -17,8 +17,8 @@ from .card_quiz import PracticeRequest, generate_quiz, practice_questions
 from .companion import Companion
 from .config import NORMALIZATION, ROOT, SAMPLE_FILES, Settings
 from .db import open_database
+from .discovery import Discovery, NextLetter, Scope, invalidate_page, promote_if_empty, set_full_scope
 from .documents import Ask, BookAsk, Digest, Page, Progress, find_book, import_book, original, read_sources, save_page
-from .game import ANIMALS, Action, Game, Reading, date_at, record, ribbon, save, source_key, state_from
 from .retrieval import Retriever
 from .streaming import StreamChat
 
@@ -35,10 +35,14 @@ def create_app(settings=None, *, companion=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.db = open_database(settings.data)
-        app.state.game = Game(app.state.db)
+        app.state.discovery = Discovery(app.state.db, chat)
+        worker = asyncio.create_task(app.state.discovery.run())
         try:
             yield
         finally:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
             app.state.db.dispose()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -81,38 +85,42 @@ def create_app(settings=None, *, companion=None):
     def health():
         return {"storage": "ready", "index": "page-paragraphs", "ollama": companion.status()}
 
-    @app.get("/api/home")
-    def home_state():
-        return app.state.game.snapshot()
-
-    @app.post("/api/home/actions")
-    def home_action(action: Action):
-        return app.state.game.command(action)
-
-    @app.post("/api/home/reading")
-    def reading(ping: Reading):
-        return app.state.game.reading(ping)
-
-    @app.get("/api/home/cards")
     @app.get("/api/discover")
-    def home_cards():
-        return knowledge.discoveries(app.state.db)
+    def discover():
+        return app.state.discovery.snapshot()
+
+    @app.post("/api/discover/next")
+    def next_discovery(req: NextLetter):
+        return app.state.discovery.snapshot(req)
+
+    @app.put("/api/books/{sha}/discovery-scope")
+    def discovery_scope(sha: Digest, req: Scope):
+        return set_full_scope(app.state.db, sha, req.full)
+
+    @app.post("/api/books/{sha}/discovery-selection")
+    def discovery_selection(sha: Digest, req: Ask):
+        if sha != req.sha:
+            raise HTTPException(422, "选文不属于当前书籍")
+        with app.state.db.begin() as connection:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            read_sources(connection, settings.data, req)
+        return {"saved": True}
 
     @app.get("/api/cards")
     def knowledge_cards():
-        return knowledge.cards(app.state.game)
+        return knowledge.cards(app.state.db)
 
     @app.post("/api/cards")
-    def plant_card(req: knowledge.Plant):
-        return knowledge.plant(app.state.game, settings.data, req)
+    def collect_card(req: knowledge.Collection):
+        return knowledge.collect(app.state.db, settings.data, req)
 
     @app.patch("/api/cards/{card_id}")
     def edit_card_note(card_id: int, req: knowledge.Note):
-        return knowledge.edit_note(app.state.game, card_id, req)
+        return knowledge.edit_note(app.state.db, card_id, req)
 
     @app.post("/api/cards/{card_id}/reviews")
     def review_card(card_id: int, req: knowledge.Review):
-        return knowledge.review(app.state.game, card_id, req)
+        return knowledge.review(app.state.db, card_id, req)
 
     @app.get("/api/practice")
     def saved_practice():
@@ -120,11 +128,12 @@ def create_app(settings=None, *, companion=None):
 
     @app.post("/api/practice")
     async def create_practice(req: PracticeRequest):
-        return await generate_quiz(chat, app.state.game, req)
+        async with app.state.discovery.foreground():
+            return await generate_quiz(chat, app.state.db, req)
 
     @app.get("/home-art/{name}")
     def home_art(name: str):
-        if name not in {"terrace", "sunflower", *ANIMALS}:
+        if name != "terrace":
             raise HTTPException(404)
         path = ROOT / ".local/week3-art" / (name + ".webp")
         if not path.is_file():
@@ -146,8 +155,9 @@ def create_app(settings=None, *, companion=None):
     def library():
         with app.state.db.connect() as connection:
             return [dict(row) for row in connection.execute(text(
-                """SELECT books.*, progress.page, progress.top, progress.left
+                """SELECT books.*, progress.page, progress.top, progress.left, scope.sha IS NOT NULL AS discover_full
                 FROM books LEFT JOIN reading_progress AS progress USING (sha)
+                LEFT JOIN discovery_full_books AS scope USING (sha)
                 ORDER BY progress.updated DESC, books.name COLLATE NOCASE, books.sha"""
             )).mappings()]
 
@@ -162,6 +172,7 @@ def create_app(settings=None, *, companion=None):
                     staged = path.with_name(f".deleted-{uuid.uuid4().hex}")
                     path.replace(staged)
                 connection.execute(text("DELETE FROM books WHERE sha=:sha"), {"sha": sha})
+                promote_if_empty(connection)
         except Exception:
             if staged is not None and staged.exists():
                 staged.replace(path)
@@ -179,9 +190,6 @@ def create_app(settings=None, *, companion=None):
                 ON CONFLICT (sha) DO UPDATE SET page=excluded.page,top=excluded.top,
                 left=excluded.left,updated=CURRENT_TIMESTAMP"""
             ), {"sha": sha, **position.model_dump()})
-            state = state_from(connection)
-            if ribbon(connection, state, date_at(app.state.game.clock()), sha, position.page, position.top):
-                save(connection, state)
         return {"saved": True}
 
     @app.get("/api/books/{sha}/pages")
@@ -201,31 +209,31 @@ def create_app(settings=None, *, companion=None):
     @app.put("/api/books/{sha}/pages/{page}")
     def index_page(sha: Digest, page: Annotated[int, Path(ge=1, le=10_000)], payload: Page):
         with app.state.db.begin() as connection:
-            save_page(connection, sha, page, payload)
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            if save_page(connection, sha, page, payload):
+                invalidate_page(connection, settings.data, sha, page)
         return {"indexed": page}
 
     @app.post("/api/chat/explain")
-    def explain(ask: Ask):
-        with app.state.db.begin() as connection:
-            sources = read_sources(connection, settings.data, ask)
-        return companion.explain(ask.question, sources)
+    async def explain(ask: Ask):
+        def answer():
+            with app.state.db.begin() as connection:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+                sources = read_sources(connection, settings.data, ask)
+            return companion.explain(ask.question, sources)
+
+        async with app.state.discovery.foreground():
+            return await run_in_threadpool(answer)
 
     @app.post("/api/chat/stream")
     async def stream(ask: BookAsk):
-        candidates = await run_in_threadpool(chat.candidates, app.state.db, ask)
-
-        def remember(sources):
-            with app.state.db.begin() as connection:
-                for anchor in sources.values():
-                    key = source_key(*(anchor[field] for field in ("sha", "page", "start", "end")))
-                    record(connection, date_at(app.state.game.clock()), "explained", key)
+        async with app.state.discovery.foreground():
+            candidates = await run_in_threadpool(chat.candidates, app.state.db, ask)
 
         async def frames():
-            async for frame in chat.events(ask, candidates):
-                if ask.selection and frame.startswith("event: claim\n"):
-                    raw = frame.strip().split("\ndata: ", 1)[1]
-                    await run_in_threadpool(remember, json.loads(raw)["citations"])
-                yield frame
+            async with app.state.discovery.foreground():
+                async for frame in chat.events(ask, candidates):
+                    yield frame
 
         return StreamingResponse(frames(), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no"})

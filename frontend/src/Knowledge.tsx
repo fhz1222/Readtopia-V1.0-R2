@@ -7,20 +7,17 @@ type Card = SourceCard & {
   title: string; note: string; due: string; level: number; round: number
   ready: boolean; skipped_today: boolean
 }
-export type PlantResult = { ids: number[]; created: number; sunshine: number }
-export function plantCard(selection: Anchor[]) {
-  return json<PlantResult>('/cards', 'POST', { selection })
+export function collectCard(selection: Anchor[]) {
+  return json<{ ids: number[]; created: number }>('/cards', 'POST', { selection })
 }
 
 const feedbacks = [
   ['remembered', '记得'], ['fuzzy', '有点印象'], ['forgot', '忘了'], ['skip', '今天跳过'],
 ] as const
 type Feedback = typeof feedbacks[number][0]
-const growth = ['🌱 种子', '🌿 幼苗', '🪴 长叶', '🌷 开花', '🌻 成熟']
-
-export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: {
-  active: boolean; balance?: number; focus?: number
-  onOpen: (card: SourceCard) => void; onChange: () => void; onRead: () => void
+export function Knowledge({ active, focus, onOpen, onRead }: {
+  active: boolean; focus?: number
+  onOpen: (card: SourceCard) => void; onRead: () => void
 }) {
   const [cards, setCards] = useState<Card[]>()
   const [revealed, setRevealed] = useState<number>()
@@ -67,15 +64,13 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
     const id = request.current?.key === key ? request.current.id : crypto.randomUUID()
     request.current = { key, id }
     try {
-      const result = await json<{ card: Card; sunshine: number }>('/cards/' + card.id + '/reviews', 'POST', {
+      const result = await json<{ card: Card }>('/cards/' + card.id + '/reviews', 'POST', {
         request: id, round: card.round, feedback,
       })
       request.current = null
       update(result.card)
       setRevealed(undefined)
-      setStatus(feedback === 'skip' ? '今天已跳过这张卡' :
-        '下次回顾 ' + result.card.due + (result.sunshine ? ' · 获得 ' + result.sunshine + ' 阳光' : ''))
-      onChange()
+      setStatus(feedback === 'skip' ? '今天已跳过这张卡' : '下次回顾 ' + result.card.due)
     } catch (failure) {
       setIssue(failure instanceof Error ? failure.message : '回顾保存失败')
     } finally { setBusy(false) }
@@ -99,7 +94,6 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
     tabIndex={-1} key={card.id}>
     <div className="knowledge-card-title">
       <h3>{card.title}{card.anchor.page !== null && ' · 第 ' + card.anchor.page + ' 页'}</h3>
-      <span>{growth[card.level]}</span>
     </div>
     {!card.ready && <p>{card.skipped_today ? '今天已跳过' : '下次回顾 ' + card.due}</p>}
     {revealed === card.id && <blockquote>{card.anchor.quote}</blockquote>}
@@ -133,14 +127,13 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
 
   return <div hidden={!active} className="lake-view knowledge">
     <div className="view-title">
-      <div><h1>知识花园</h1><p>回顾收藏的原文，记录自己的笔记。</p></div>
-      {balance !== undefined && <div className="sun-wallet">☀ {balance} 阳光</div>}
+      <div><h1>摘录与回顾</h1></div>
     </div>
     {issue && <p className="home-notice bad" role="alert">{issue}</p>}
     {status && <p className="home-notice" role="status">{status}</p>}
-    {cards === undefined && !issue && <p>正在打开知识花园…</p>}
-    {cards?.length === 0 && <section className="blue-empty">
-      <h2>花园里还没有收藏</h2><p>选中原文或打开一封小蓝的来信，就能种下第一张卡片。</p>
+    {cards === undefined && !issue && <p>正在加载摘录…</p>}
+    {cards?.length === 0 && <section className="knowledge-card">
+      <h2>还没有摘录</h2><p>从来信或阅读器收藏一段原文。</p>
       <button className="lake-button" onClick={onRead}>去阅读</button>
     </section>}
     {!!cards?.length && <>

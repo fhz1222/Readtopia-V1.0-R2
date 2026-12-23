@@ -59,8 +59,8 @@ def practice_questions(engine):
         return [public_question(row) for row in conn.execute(text(QUESTION_QUERY + " ORDER BY p.id DESC")).mappings()]
 
 
-def prepare_practice(chat, game, req):
-    with game.engine.connect() as conn:
+def prepare_practice(chat, engine, req):
+    with engine.connect() as conn:
         verified = read_sources(conn, chat.settings.data, req.source_request(), remember=False)
         selection = sorted((anchor for anchor, _ in verified), key=lambda item: (item.page or 0, item.start, item.end))
         source = "|".join(card_source(anchor.model_dump()) for anchor in selection)
@@ -70,9 +70,9 @@ def prepare_practice(chat, game, req):
     return selection, source, previous
 
 
-def select_context(chat, game, anchor):
+def select_context(chat, engine, anchor):
     ask = BookAsk(sha=anchor.sha, question="根据已读原文出一道理解题")
-    candidates = book_chunks(game.engine, chat.settings.data, ask, through_anchor=anchor)
+    candidates = book_chunks(engine, chat.settings.data, ask, through_anchor=anchor)
     _, _, ranked = chat.retriever.rank(anchor.quote[:450], candidates)
     # Carry the last paragraphs as well as retrieved matches from earlier in the book.
     # Ignore non-citation metadata from the selected anchor in the model prompt.
@@ -81,9 +81,9 @@ def select_context(chat, game, anchor):
     return sorted(sources.values(), key=lambda item: (item.page or 0, item.start))
 
 
-def save_quiz(game, selection, source, quiz):
+def save_quiz(engine, selection, source, quiz):
     sha = selection[0].sha
-    with game.engine.begin() as conn:
+    with engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         find_book(conn, sha)
         row_id = conn.execute(text("""
@@ -131,13 +131,13 @@ async def checked_question(client, chat, focus, context, previous, *, detail_onl
     ]}
 
 
-async def generate_quiz(chat, game, req):
-    selection, source, previous = await run_in_threadpool(prepare_practice, chat, game, req)
+async def generate_quiz(chat, engine, req):
+    selection, source, previous = await run_in_threadpool(prepare_practice, chat, engine, req)
     if (await run_in_threadpool(chat.companion.status))["state"] != "ready":
         return {"state": "offline"}
 
     boundary = max(selection, key=lambda item: (item.page or 0, item.end))
-    context = await run_in_threadpool(select_context, chat, game, boundary)
+    context = await run_in_threadpool(select_context, chat, engine, boundary)
     focus = "\n\n".join(item.quote for item in selection)[:1200]
     try:
         async with chat.queue, httpx.AsyncClient(
@@ -150,5 +150,5 @@ async def generate_quiz(chat, game, req):
         return {"state": "offline"}
     if quiz is None:
         return {"state": "insufficient"}
-    item = await run_in_threadpool(save_quiz, game, selection, source, quiz)
+    item = await run_in_threadpool(save_quiz, engine, selection, source, quiz)
     return {"state": "ready", "item": item} if item else {"state": "insufficient"}

@@ -3,23 +3,22 @@ import { createRoot } from 'react-dom/client'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { chat, importBook, json, request, type Answer, type Book, type Health } from './api'
 import type { Anchor } from './anchors'
-import { indexRange, loadPdf, pdfError } from './pdf'
+import { extractPage, indexRange, loadPdf, pdfError } from './pdf'
 import { Reader, type Jump } from './Reader'
-import { readPdfSelection, readTxtSelection, visibleTxtEnd, type VisiblePage } from './selection'
+import { readPdfSelection, readTxtSelection, relocate, visibleTxtEnd, type VisiblePage } from './selection'
 import { usePreferences } from './prefs'
-import { HomePanel, type View } from './Home'
-import { homeAction, type GameAction, type HomeCard, type HomeState } from './home-api'
-import { Knowledge, plantCard, type SourceCard } from './Knowledge'
+import { Discovery, type Letter } from './Discovery'
+import { Knowledge, collectCard, type SourceCard } from './Knowledge'
 import { Practice, type PracticeSource } from './Practice'
-import { useReadingReward } from './useReadingReward'
 import './styles.css'
+import './discovery.css'
 
 type OpenBook = Book & { pdf?: PDFDocumentProxy; txt?: string }
-type CardOrigin = { view: 'blue' | 'knowledge' | 'practice'; id: number }
+type View = 'discovery' | 'reader' | 'knowledge' | 'practice'
+type CardOrigin = { view: 'discovery' | 'knowledge' | 'practice'; id: number }
 type CardJump = SourceCard & { view: CardOrigin['view'] }
 const questionDefault = '请用通俗的话解释这段原文。'
-const navigation: [View, string][] = [['home', '家园'], ['reader', '书房'], ['knowledge', '知识花园'],
-  ['practice', '理解练习'], ['garden', '菜园'], ['animals', '图鉴']]
+const navigation: [View, string][] = [['discovery', '发现'], ['reader', '书房']]
 const samples = [
   { key: 'zh', file: 'lake-report-zh.pdf', title: '湖畔水温观测', type: '中文单栏 · PDF' },
   { key: 'en', file: 'trail-report-en.pdf', title: 'Trail Sensor Pilot', type: '英文双栏 · PDF' },
@@ -27,24 +26,17 @@ const samples = [
 ]
 
 function App() {
-  const [view, setView] = useState<View>('home')
-  const [home, setHome] = useState<HomeState>()
-  const [cards, setCards] = useState<HomeCard[]>([])
-  const [gameIssue, setGameIssue] = useState('')
-  const [gameBusy, setGameBusy] = useState(false)
+  const [view, setView] = useState<View>('discovery')
+  const [actionError, setActionError] = useState('')
   const [cardOrigin, setCardOrigin] = useState<CardOrigin>()
   const [cardFocus, setCardFocus] = useState<CardOrigin>()
-  const [planting, setPlanting] = useState(false)
-  const [plantNotice, setPlantNotice] = useState('')
+  const [collecting, setCollecting] = useState(false)
+  const [collectionNotice, setCollectionNotice] = useState('')
   const [practiceSource, setPracticeSource] = useState<PracticeSource>()
   const [preparingPractice, setPreparingPractice] = useState(false)
-  const [readerMark, setReaderMark] = useState('')
-  const gamePending = useRef(false)
-  const lastGameRequest = useRef<{ action: string; id: string }>(null)
+  const [sourceAnchor, setSourceAnchor] = useState<Anchor>()
+  const [scopeBusy, setScopeBusy] = useState(false)
   const pendingCard = useRef<CardJump>(null)
-  const keepDiscoveries = useRef(false)
-  const locateReward = useRef<GameAction>(null)
-  const bookmark = useRef<Book>(null)
   const [book, setBook] = useState<OpenBook>()
   const [health, setHealth] = useState<Health>()
   const [selection, setSelection] = useState<Anchor[]>([])
@@ -69,72 +61,22 @@ function App() {
   const documentArea = useRef<HTMLDivElement>(null)
   const txt = useRef<HTMLPreElement>(null)
   const revision = useRef(0)
+  const discoverySelections = useRef(new Set<string>())
   const { zoom, rotation, zoomBy, rotate, reset } = usePreferences()
   const refresh = useCallback(async () => {
     try { setHealth(await json<Health>('/health')) }
     catch { setHealth(undefined) }
   }, [])
   const refreshShelf = useCallback(async () => setShelf(await json<Book[]>('/books')), [])
-  const updateHome = useCallback((snapshot: HomeState) => {
-    setHome(previous => ({ ...snapshot, notice: snapshot.notice || previous?.notice }))
-  }, [])
-  const refreshHome = useCallback(async () => {
-    try { updateHome(await json<HomeState>('/home')) }
-    catch (failure) { setGameIssue(failure instanceof Error ? failure.message : '暂时无法打开家园') }
-  }, [updateHome])
-  useEffect(() => {
-    if (view === 'reader') return
-    void refreshHome()
-    let current = true
-    if ((view === 'blue' && !keepDiscoveries.current) || view === 'home') {
-      void json<HomeCard[]>('/discover').then(rows => { if (current) setCards(rows) }).catch(failure => {
-        if (current && view === 'blue') setGameIssue(failure instanceof Error ? failure.message : '暂时无法打开来信')
-      })
-    }
-    keepDiscoveries.current = false
-    const timer = window.setInterval(() => void refreshHome(), 15_000)
-    return () => { current = false; clearInterval(timer) }
-  }, [view, refreshHome])
-  useReadingReward(view === 'reader' && !loading ? book?.sha : undefined, updateHome)
-
-  const doGame = useCallback(async (action: GameAction) => {
-    if (gamePending.current) return false
-    gamePending.current = true
-    setGameBusy(true)
-    setGameIssue('')
-    const key = JSON.stringify(action)
-    const id = lastGameRequest.current?.action === key ? lastGameRequest.current.id : crypto.randomUUID()
-    lastGameRequest.current = { action: key, id }
-    try {
-      updateHome(await homeAction(action, id))
-      lastGameRequest.current = null
-      return true
-    } catch (failure) {
-      setGameIssue(failure instanceof Error ? failure.message : '操作失败，请重试')
-      return false
-    } finally {
-      gamePending.current = false
-      setGameBusy(false)
-    }
-  }, [updateHome])
   const savePosition = useCallback((sha: string, position: { page: number; top: number; left: number }) => {
-    const screen = documentArea.current?.clientHeight || 500
     progress.current = progress.current.then(async () => {
       await json('/books/' + sha + '/progress', 'PUT', position)
       setShelf(items => {
         const current = items.find(item => item.sha === sha)
         return current ? [{ ...current, ...position }, ...items.filter(item => item.sha !== sha)] : items
       })
-      if (bookmark.current?.sha === sha) {
-        if (bookmark.current.kind === 'pdf' && position.page > (bookmark.current.page ?? 1)) {
-          bookmark.current = null
-          await refreshHome()
-        } else if (position.top >= (bookmark.current.top ?? 0) + screen - 20) {
-          if (await doGame({ action: 'bookmark_advance', sha })) bookmark.current = null
-        }
-      }
     }).catch(() => {})
-  }, [doGame, refreshHome])
+  }, [])
 
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => { void refreshShelf().catch(() => setError('书架暂时无法加载')) }, [refreshShelf])
@@ -217,10 +159,10 @@ function App() {
       savePosition(book.sha, { page: first, top: area.scrollTop, left: area.scrollLeft })
     }
     pendingCard.current = card ?? null
-    locateReward.current = null
-    setReaderMark('')
+    setSourceAnchor(card?.view === 'discovery' ? card.anchor : undefined)
     setCardOrigin(card && { id: card.id, view: card.view })
-    setPlantNotice('')
+    setCollectionNotice('')
+    setActionError('')
     setView('reader')
     setLoading(true)
     setBook(undefined)
@@ -242,7 +184,6 @@ function App() {
       const refreshed = await json<Book[]>('/books')
       setShelf(refreshed)
       const registered = refreshed.find(item => item.sha === requested.sha) ?? requested
-      if (bookmark.current?.sha !== registered.sha) bookmark.current = null
       restore.current = { left: registered.left ?? 0, top: registered.top ?? 0 }
       const response = await request('/books/' + registered.sha + '/content')
       if (registered.kind === 'pdf') {
@@ -278,11 +219,22 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (view !== 'reader' || !book || !selection.length || selection.length > 4 ||
+      selection.reduce((sum, anchor) => sum + anchor.end - anchor.start, 0) > 6000) return
+    const key = selection.map(anchor => [anchor.sha, anchor.page, anchor.start, anchor.end].join(':')).join('|')
+    if (discoverySelections.current.has(key)) return
+    discoverySelections.current.add(key)
+    void indexSelection(selection).then(() => json('/books/' + book.sha + '/discovery-selection', 'POST', {
+      sha: book.sha, selection, question: '用于发现的选文',
+    })).catch(() => discoverySelections.current.delete(key))
+  }, [view, book, selection])
+
   async function beginPractice() {
     if (!book || !selection.length) return
     const anchors = selection
     setPreparingPractice(true)
-    setGameIssue('')
+    setActionError('')
     try {
       if (anchors.reduce((sum, anchor) => sum + anchor.end - anchor.start, 0) > 6000) {
         throw new Error('请选择不超过 6000 字的原文')
@@ -291,26 +243,24 @@ function App() {
       setPracticeSource({ title: book.name, selection: anchors })
       changeView('practice')
     } catch (failure) {
-      setGameIssue(failure instanceof Error ? failure.message : '暂时无法载入选段')
+      setActionError(failure instanceof Error ? failure.message : '暂时无法载入选段')
     } finally { setPreparingPractice(false) }
   }
 
-  async function plant(anchors: Anchor[], fromSelection: boolean) {
-    setPlanting(true)
-    setGameIssue('')
-    setPlantNotice('')
+  async function collectSelection(anchors: Anchor[]) {
+    setCollecting(true)
+    setActionError('')
+    setCollectionNotice('')
     try {
       if (anchors.reduce((sum, item) => sum + item.end - item.start, 0) > 6000) {
         throw new Error('请选择不超过 6000 字的原文')
       }
-      if (fromSelection) await indexSelection(anchors)
-      const result = await plantCard(anchors)
-      setPlantNotice(result.created ? '已种进知识花园' +
-        (result.sunshine ? ' · 获得 ' + result.sunshine + ' 阳光' : '') : '这段原文已在知识花园')
-      await refreshHome()
+      await indexSelection(anchors)
+      const result = await collectCard(anchors)
+      setCollectionNotice(result.created ? '已收藏到摘录与回顾' : '这段原文已收藏')
     } catch (failure) {
-      setGameIssue(failure instanceof Error ? failure.message : '收藏失败，请重试')
-    } finally { setPlanting(false) }
+      setActionError(failure instanceof Error ? failure.message : '收藏失败，请重试')
+    } finally { setCollecting(false) }
   }
 
   async function explain() {
@@ -358,7 +308,7 @@ function App() {
   }
 
   async function remove(item: Book) {
-    if (!window.confirm('删除「' + item.name + '」及本地副本、索引、阅读进度、收藏笔记和相关练习题？')) return
+    if (!window.confirm('删除「' + item.name + '」及阅读进度、收藏笔记、练习题和相关来信？')) return
     try {
       await progress.current
       await json('/books/' + item.sha, 'DELETE')
@@ -370,6 +320,7 @@ function App() {
         setJump(null)
       }
       setPracticeSource(source => source?.selection[0]?.sha === item.sha ? undefined : source)
+      for (const key of discoverySelections.current) if (key.startsWith(item.sha + ':')) discoverySelections.current.delete(key)
       await refreshShelf()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '删除失败')
@@ -394,31 +345,11 @@ function App() {
     documentArea.current?.scrollTo(0, 0)
   }
 
-  function locate(message: string) {
-    setStatus(message)
-    const reward = locateReward.current
-    locateReward.current = null
-    if (message === '已定位到原句' && reward) {
-      setReaderMark(reward.action === 'card_open' ? '🪶 小蓝留下了一枚羽毛' : '🐾 麻薯留下了爪印')
-      void doGame(reward).then(ok => {
-        if (!ok) setReaderMark('')
-        else if (reward.action === 'card_open') {
-          setCards(rows => rows.map(card => card.id === reward.card ? { ...card, seen: true } : card))
-        }
-      })
-    }
-  }
-
-  const onLocate = useCallback(locate, [doGame])
-
-  function cite(anchor: Anchor, reward?: GameAction) {
+  function cite(anchor: Anchor) {
     if (!book || anchor.sha !== book.sha || !documentArea.current) return
-    locateReward.current = reward ?? null
-    setReaderMark('')
     const { scrollTop: top, scrollLeft: left } = documentArea.current
     setHistory((items) => [...items, { first, top, left }])
     setStatus('')
-    setReaderMark('')
     if (anchor.page !== null) {
       window.getSelection()?.removeAllRanges()
       if (anchor.page < first || anchor.page > first + 2) setFirst(anchor.page)
@@ -426,7 +357,7 @@ function App() {
     } else if (txt.current?.firstChild && book.txt !== undefined) {
       const chars = [...book.txt]
       if (chars.slice(anchor.start, anchor.end).join('') !== anchor.quote) {
-        locate('未能定位原句')
+        setStatus('未能定位原句')
         return
       }
       const start = chars.slice(0, anchor.start).join('').length
@@ -438,7 +369,7 @@ function App() {
       window.getSelection()?.addRange(range)
       const area = documentArea.current
       area.scrollTop += range.getBoundingClientRect().top - area.getBoundingClientRect().top - 60
-      locate('已定位到原句')
+      setStatus('已定位到原句')
     }
   }
 
@@ -448,7 +379,7 @@ function App() {
     const frame = requestAnimationFrame(() => {
       pendingCard.current = null
       restore.current = null
-      cite(card.anchor, card.view === 'blue' ? { action: 'card_open', sha: card.anchor.sha, card: card.id } : undefined)
+      cite(card.anchor)
     })
     return () => cancelAnimationFrame(frame)
   }, [book, view])
@@ -459,8 +390,8 @@ function App() {
       savePosition(book.sha, { page: first, top: area.scrollTop, left: area.scrollLeft })
       restore.current = { top: area.scrollTop, left: area.scrollLeft }
     }
-    setGameIssue('')
-    setPlantNotice('')
+    setActionError('')
+    setCollectionNotice('')
     setCardFocus(undefined)
     setView(next)
   }
@@ -477,20 +408,59 @@ function App() {
   function returnToCard(origin: CardOrigin) {
     changeView(origin.view)
     setCardFocus(origin)
-    if (origin.view === 'blue') keepDiscoveries.current = true
   }
 
   const recent = shelf.find(item => item.page != null)
-  async function readFromHome(withBookmark: boolean) {
-    if (withBookmark && recent) {
-      if (!await doGame({ action: 'bookmark_open', sha: recent.sha })) return
-      bookmark.current = recent
-      await open(async () => recent)
-    } else {
-      changeView('reader')
-      if (!book && recent) await open(async () => recent)
-      if (!withBookmark) requestAnimationFrame(() => document.getElementById('question')?.focus())
+  function readFromHome() {
+    if (recent) void open(async () => recent)
+    else changeView('reader')
+  }
+
+  async function openSample(key: string) {
+    const sample = samples.find(item => item.key === key)
+    if (!sample) throw new Error('找不到样本')
+    return importBook(await (await request('/samples/' + sample.key)).blob(), sample.file)
+  }
+
+  async function collectDiscovery(letter: Letter, anchor: Anchor) {
+    if (letter.sample) {
+      const item = await openSample(letter.sample)
+      if (item.sha !== anchor.sha) throw new Error('样本版本已变更')
+      if (anchor.page !== null) {
+        const response = await request('/books/' + item.sha + '/content')
+        const task = loadPdf(new Uint8Array(await response.arrayBuffer()))
+        try {
+          const pdf = await task.promise
+          const { payload } = await extractPage(await pdf.getPage(anchor.page))
+          await json('/books/' + item.sha + '/pages/' + anchor.page, 'PUT', payload)
+        } finally { await task.destroy() }
+      }
+      await refreshShelf()
     }
+    const result = await collectCard([anchor])
+    return result.created ? '已收藏到摘录与回顾' : '这段原文已收藏'
+  }
+
+  async function toggleDiscoveryScope(item: OpenBook, full: boolean) {
+    setScopeBusy(true)
+    setActionError('')
+    try {
+      await json('/books/' + item.sha + '/discovery-scope', 'PUT', { full })
+      setShelf(items => items.map(entry => entry.sha === item.sha ? { ...entry, discover_full: full } : entry))
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : '探索范围暂时无法保存')
+    } finally { setScopeBusy(false) }
+  }
+
+  function askAboutSource(anchor: Anchor) {
+    const page = anchor.page === null ? undefined : pages.get(anchor.page)
+    const rects = page ? relocate(page, anchor) : anchor.rects
+    if (anchor.page !== null && !rects.length) return
+    setSelection([{ ...anchor, rects }])
+    setQuestion('')
+    setAnswer(undefined)
+    setFinished(false)
+    requestAnimationFrame(() => document.getElementById('question')?.focus())
   }
 
   function back() {
@@ -505,13 +475,12 @@ function App() {
   }
 
   const connection = health?.ollama
-  const bookmarkColor = home?.bookmark_style === 'lake' ? '#426c99' :
-    home?.animals.find(animal => animal.id === home.bookmark_style)?.color
   return <main className="app">
     <header className="topbar">
       <div className="brand"><span className="brand-mark" aria-hidden="true">R</span><div><strong>Readtopia</strong><small>湖畔书屋</small></div></div>
       <nav aria-label="主导航" className="main-navigation">
-        {navigation.map(([key, name]) => <button key={key} aria-current={view === key ? 'page' : undefined}
+        {navigation.map(([key, name]) => <button key={key}
+          aria-current={view === key || (key === 'reader' && view !== 'discovery') ? 'page' : undefined}
           disabled={asking || loading || preparingPractice} onClick={() => changeView(key)}>{name}</button>)}
       </nav>
       <div className="connection" title={connection?.detail}>
@@ -520,20 +489,19 @@ function App() {
         <button type="button" onClick={() => void refresh()}>刷新</button>
       </div>
     </header>
-    {view !== 'reader' && view !== 'knowledge' && view !== 'practice' && <HomePanel view={view} state={home} cards={cards} recent={recent}
-      issue={gameIssue} busy={gameBusy || planting} onAction={action => void doGame(action)}
-      onRead={withBookmark => void readFromHome(withBookmark)} onNavigate={changeView}
-      onCard={card => openCard(card, 'blue')} onPlant={anchors => void plant(anchors, false)}
-      cardFocus={cardFocus?.view === 'blue' ? cardFocus.id : undefined} />}
-    {view === 'blue' && plantNotice && <p className="lake-view plant-notice" role="status">{plantNotice}</p>}
+    <Discovery active={view === 'discovery'} recent={recent} onRead={readFromHome}
+      focus={cardFocus?.view === 'discovery' ? cardFocus.id : undefined} onCollect={collectDiscovery}
+      onOpen={(letter, anchor) => letter.sample
+        ? void open(() => openSample(letter.sample!), { id: letter.id, anchor, view: 'discovery' })
+        : openCard({ id: letter.id, anchor }, 'discovery')} />
     {(view === 'knowledge' || (view === 'reader' && cardOrigin?.view === 'knowledge')) &&
-    <Knowledge active={view === 'knowledge'} balance={home?.balance} onRead={() => void readFromHome(false)}
+    <Knowledge active={view === 'knowledge'} onRead={() => changeView('reader')}
       focus={cardFocus?.view === 'knowledge' ? cardFocus.id : undefined}
-      onOpen={card => openCard(card, 'knowledge')} onChange={() => void refreshHome()} />}
+      onOpen={card => openCard(card, 'knowledge')} />}
     {(view === 'practice' || (view === 'reader' && cardOrigin?.view === 'practice')) &&
       <Practice active={view === 'practice'} source={practiceSource}
         focus={cardFocus?.view === 'practice' ? cardFocus.id : undefined}
-        onRead={() => void readFromHome(false)} onOpen={(id, anchor) => openCard({ id, anchor }, 'practice')} />}
+        onRead={() => changeView('reader')} onOpen={(id, anchor) => openCard({ id, anchor }, 'practice')} />}
     <div className="workspace" hidden={view !== 'reader'}>
       <aside className="shelf">
         <h2>阅读台</h2>
@@ -545,6 +513,8 @@ function App() {
             if (file) void open(() => importBook(file, file.name))
           }} />
         </label>
+        <div className="shelf-actions"><button className="lake-button" disabled={loading || asking}
+          onClick={() => changeView('knowledge')}>摘录与回顾</button></div>
         <h3>个人书架</h3>
         <input className="shelf-search" aria-label="搜索书架" placeholder="搜索书名" value={filter}
           onChange={event => setFilter(event.target.value)} />
@@ -558,15 +528,13 @@ function App() {
         )}
         <h3>内置样本</h3>
         {samples.map((sample) => <button key={sample.key} className={'sample ' + (book?.name === sample.file ? 'active' : '')}
-          disabled={loading || asking} onClick={() => void open(async () => importBook(
-            await (await request('/samples/' + sample.key)).blob(), sample.file
-          ))}>
+          disabled={loading || asking} onClick={() => void open(() => openSample(sample.key))}>
           <span className={'book-mark ' + sample.key} aria-hidden="true" /><span><strong>{sample.title}</strong><small>{sample.type}</small></span>
         </button>)}
       </aside>
       <section className="reading" aria-label="阅读区">
         <div className="reader-bar">
-          <div className="file-name" title={book?.name} style={bookmarkColor ? { borderLeft: '3px solid ' + bookmarkColor, paddingLeft: 7 } : undefined}>
+          <div className="file-name" title={book?.name}>
             {book?.name ?? '原文'}
           </div>
           {book?.pdf && <div className="tools">
@@ -582,14 +550,13 @@ function App() {
           </div>}
           {history.length > 0 && <button onClick={back}>返回阅读位置</button>}
           {cardOrigin && <button disabled={loading || asking} onClick={() => returnToCard(cardOrigin)}>
-            {cardOrigin.view === 'blue' ? '返回小蓝的来信' : cardOrigin.view === 'practice' ? '返回理解练习' : '返回知识花园'}
+            {cardOrigin.view === 'discovery' ? '返回小蓝的来信' : cardOrigin.view === 'practice' ? '返回理解练习' : '返回摘录与回顾'}
           </button>}
-          {book && <button disabled={gameBusy} onClick={() => void doGame({ action: 'finish_book', sha: book.sha })}>标记读完</button>}
         </div>
-        {status && <p className="locate-status" role="status"><span>{status}</span>{readerMark && <span> · {readerMark}</span>}</p>}
+        {status && <p className="locate-status" role="status">{status}</p>}
         <div className="document" ref={documentArea} tabIndex={0} aria-label="原文滚动区域">
           {book?.pdf && <Reader book={book} pdf={book.pdf} first={first} zoom={zoom} rotation={rotation}
-            pages={pages} jump={jump} onLocate={onLocate} />}
+            pages={pages} jump={jump} onLocate={setStatus} />}
           {book?.txt !== undefined && <pre className="txt-page" ref={txt}>{book.txt}</pre>}
           {!book && <div className="welcome">
             <span className="paper-mark" aria-hidden="true">R</span>
@@ -600,12 +567,18 @@ function App() {
       </section>
       <aside className="companion" aria-label="选文伴读">
         <div className="companion-title"><span className="paw" aria-hidden="true">🐾</span><h2>麻薯伴读</h2></div>
-        {home && book && <p className="reader-reward">☀ {home.balance} 阳光 · {home.reading_sunshine >= 30
-          ? '今天阅读阳光已领满'
-          : '下一次阅读奖励 ' + Math.floor(home.carry / 60) + ' 分 ' + home.carry % 60 + ' 秒 / 5 分钟'}</p>}
-        {gameIssue && view === 'reader' && <p className="error" role="alert">{gameIssue}</p>}
-        {home?.notice && view === 'reader' && <p className="reader-reward" role="status">{home.notice}</p>}
-        {book && home?.ribbon?.sha === book.sha && <p className="reader-reward">鹿苔已放下缎带书签</p>}
+        <div className="shelf-actions">
+          <button className="lake-button" disabled={loading || asking || preparingPractice} onClick={() => {
+            setPracticeSource(undefined)
+            changeView('practice')
+          }}>理解练习记录</button>
+          {book && <label className="discover-scope"><input type="checkbox" disabled={scopeBusy || loading}
+            checked={Boolean(shelf.find(item => item.sha === book.sha)?.discover_full)}
+            onChange={event => void toggleDiscoveryScope(book, event.target.checked)} />允许小蓝探索全书</label>}
+        </div>
+        {actionError && view === 'reader' && <p className="error" role="alert">{actionError}</p>}
+        {sourceAnchor && status === '已定位到原句' && !selection.length &&
+          <button className="citation" disabled={asking} onClick={() => askAboutSource(sourceAnchor)}>追问这段</button>}
         <p className="hint">{selection.length ? '已选原文' : '选择一段原文，或直接对当前文档提问。'}</p>
         {selection.length > 0 && <button className="citation" disabled={asking} onClick={() => {
           window.getSelection()?.removeAllRanges()
@@ -616,12 +589,12 @@ function App() {
           {selection.map((anchor) => <p key={anchor.page ?? 'txt'}>{anchor.page !== null && <small>第 {anchor.page} 页 </small>}{anchor.quote}</p>)}
         </blockquote>}
         {selection.length > 0 && <div className="knowledge-actions">
-          <button className="lake-button" disabled={asking || planting || preparingPractice}
-            onClick={() => void plant(selection, true)}>种进知识花园</button>
-          <button className="lake-button" disabled={asking || planting || preparingPractice}
+          <button className="lake-button" disabled={asking || collecting || preparingPractice}
+            onClick={() => void collectSelection(selection)}>收藏选段</button>
+          <button className="lake-button" disabled={asking || collecting || preparingPractice}
             onClick={() => void beginPractice()}>{preparingPractice ? '正在准备选段…' : '用选段出题'}</button>
         </div>}
-        {plantNotice && view === 'reader' && <p className="reader-reward" role="status">{plantNotice}</p>}
+        {collectionNotice && view === 'reader' && <p className="collection-status" role="status">{collectionNotice}</p>}
         <form onSubmit={(event) => { event.preventDefault(); void explain() }}>
           <label htmlFor="question">向麻薯提问</label>
           <textarea id="question" value={question} maxLength={1000} onChange={(event) => setQuestion(event.target.value)} />
@@ -654,10 +627,7 @@ function App() {
           <h3>{selection.length ? '麻薯的解释' : '麻薯找到的原文'}</h3>
           {!!answer.missing && <p role="status">还有 {answer.missing} 个子问题缺少足够证据。</p>}
           {answer.claims.map((claim, index) => <div key={index}><p>{claim.explanation}</p>
-            {[...new Set(claim.evidence_ids)].map((id) => <button key={id} className="citation" onClick={() => {
-              const anchor = answer.citations[id]
-              cite(anchor, selection.length ? { action: 'source_open', sha: anchor.sha, page: anchor.page, start: anchor.start, end: anchor.end } : undefined)
-            }}>
+            {[...new Set(claim.evidence_ids)].map((id) => <button key={id} className="citation" onClick={() => cite(answer.citations[id])}>
               原文 {id}{answer.citations[id].page !== null ? ' · 第 ' + answer.citations[id].page + ' 页' : ''}
             </button>)}
           </div>)}

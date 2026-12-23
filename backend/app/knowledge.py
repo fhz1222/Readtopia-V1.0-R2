@@ -7,25 +7,25 @@ from fastapi import HTTPException
 from pydantic import Field, model_validator
 from sqlalchemy import text
 
-from .card_sources import card_source, recall_prompt
-from .documents import Anchor, Ask, Input, read_sources
-from .game import count, date_at, record
+from .card_sources import card_source
+from .config import MAX_SOURCE_LENGTH
+from .documents import Anchor, Input, verify_sources
 
 INTERVALS = (1, 3, 7, 14)
 CARD_QUERY = """SELECT k.*, b.name AS title FROM knowledge_cards k JOIN books b USING(sha)"""
 
 
-class Plant(Input):
+class Collection(Input):
     selection: list[Anchor] = Field(min_length=1, max_length=4)
     note: str = Field(default="", max_length=2000)
 
     @model_validator(mode="after")
     def validate_selection(self):
-        self.source_request()
+        if any(anchor.sha != self.selection[0].sha for anchor in self.selection):
+            raise ValueError("收藏原文须来自同一份文档")
+        if sum(len(anchor.quote) for anchor in self.selection) > MAX_SOURCE_LENGTH:
+            raise ValueError("选文过长")
         return self
-
-    def source_request(self):
-        return Ask(sha=self.selection[0].sha, question="收藏原文", selection=self.selection)
 
 
 class Note(Input):
@@ -38,32 +38,6 @@ class Review(Input):
     feedback: Literal["remembered", "fuzzy", "forgot", "skip"]
 
 
-def discoveries(engine):
-    with engine.connect() as conn:
-        seen = set(conn.execute(text(
-            "SELECT key FROM home_events WHERE kind='discovery_seen'"
-        )).scalars())
-        rows = conn.execute(text(
-            """SELECT a.id, a.payload, b.name FROM anchors a JOIN books b USING(sha)
-               ORDER BY a.id DESC"""
-        )).mappings()
-        unread, history, used = [], [], set()
-        for row in rows:
-            anchor = json.loads(row["payload"])
-            key = card_source(anchor)
-            if key in used:
-                continue
-            used.add(key)
-            viewed = f"seen:{key}" in seen
-            bucket = history if viewed else unread
-            if len(bucket) < 3:
-                bucket.append(dict(id=row["id"], title=row["name"], anchor=anchor,
-                                   prompt=recall_prompt(anchor["quote"]), seen=viewed))
-            if len(unread) == 3:
-                break
-        return (unread + history)[:3]
-
-
 def public_card(row, day):
     anchor = json.loads(row["anchor"])
     return {key: row[key] for key in ("id", "title", "note", "due", "level", "round")} | {
@@ -73,25 +47,19 @@ def public_card(row, day):
     }
 
 
-def cards(game):
-    day = date_at(game.clock())
-    with game.engine.connect() as conn:
+def cards(engine, *, today=None):
+    day = (today or date.today()).isoformat()
+    with engine.connect() as conn:
         rows = conn.execute(text(CARD_QUERY + " ORDER BY k.due, k.id")).mappings()
         return [public_card(row, day) for row in rows]
 
 
-def reward(conn, state, day, kind, key, amount):
-    if count(conn, kind, day) < 3 and record(conn, day, kind, key, amount):
-        state["balance"] += amount
-        return amount
-    return 0
-
-
-def plant(game, directory, req):
-    def apply(conn, state, now):
-        day = date_at(now)
-        sources = read_sources(conn, directory, req.source_request())
-        result = dict(ids=[], created=0, sunshine=0)
+def collect(engine, directory, req, *, today=None):
+    day = (today or date.today()).isoformat()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        sources = verify_sources(conn, directory, req.selection[0].sha, req.selection, remember=True)
+        result = dict(ids=[], created=0)
         for anchor, _ in sources:
             key = card_source(anchor.model_dump())
             params = dict(sha=anchor.sha, source=key, anchor=anchor.model_dump_json(),
@@ -105,10 +73,7 @@ def plant(game, directory, req):
                 result["ids"].append(card_id)
             if new:
                 result["created"] += 1
-                result["sunshine"] += reward(conn, state, day, "collection_reward", f"collection:{key}", 2)
         return result
-
-    return game.mutate(apply)["notice"]
 
 
 def get_card(conn, card_id):
@@ -118,17 +83,18 @@ def get_card(conn, card_id):
     return row
 
 
-def edit_note(game, card_id, req):
-    with game.engine.begin() as conn:
+def edit_note(engine, card_id, req, *, today=None):
+    with engine.begin() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         conn.execute(text("UPDATE knowledge_cards SET note=:note WHERE id=:id"),
                      {"id": card_id, "note": req.note.strip()})
-        return public_card(get_card(conn, card_id), date_at(game.clock()))
+        return public_card(get_card(conn, card_id), (today or date.today()).isoformat())
 
 
-def review(game, card_id, req):
-    def apply(conn, state, now):
-        day = date_at(now)
+def review(engine, card_id, req, *, today=None):
+    day = (today or date.today()).isoformat()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
         row = get_card(conn, card_id)
         params = dict(request=str(req.request), id=card_id, round=req.round, feedback=req.feedback, day=day)
         previous = conn.execute(text(
@@ -137,11 +103,11 @@ def review(game, card_id, req):
         if previous:
             if tuple(previous) != (card_id, req.round, req.feedback):
                 raise HTTPException(409, "该回顾标识已用于其他请求")
-            return dict(card=public_card(row, day), sunshine=0)
+            return dict(card=public_card(row, day))
         if row["round"] != req.round or not public_card(row, day)["ready"]:
-            raise HTTPException(409, "这轮回顾已处理，请刷新知识花园")
+            raise HTTPException(409, "这轮回顾已处理，请刷新摘录列表")
 
-        level, interval, sunshine = row["level"], row["interval"], 0
+        level, interval = row["level"], row["interval"]
         if req.feedback == "skip":
             conn.execute(text("UPDATE knowledge_cards SET skipped=:day WHERE id=:id"), params)
         else:
@@ -155,10 +121,7 @@ def review(game, card_id, req):
                 """UPDATE knowledge_cards SET level=:level, interval=:interval, due=:due, round=round+1,
                    skipped=NULL WHERE id=:id"""
             ), params | dict(level=level, interval=interval, due=due))
-            sunshine = reward(conn, state, day, "review_reward", f"review:{card_id}:{req.round}", 3)
         conn.execute(text(
             "INSERT INTO card_reviews(request,card,round,feedback,day) VALUES(:request,:id,:round,:feedback,:day)"
         ), params)
-        return dict(card=public_card(get_card(conn, card_id), day), sunshine=sunshine)
-
-    return game.mutate(apply)["notice"]
+        return dict(card=public_card(get_card(conn, card_id), day))

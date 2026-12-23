@@ -4,7 +4,10 @@ const session = document.querySelector<HTMLMetaElement>('[name=readtopia-session
 const token = session?.content ?? ''
 session?.remove()
 
-export type Book = { sha: string; name: string; kind: 'pdf' | 'txt'; page?: number | null; top?: number | null; left?: number | null }
+export type Book = {
+  sha: string; name: string; kind: 'pdf' | 'txt'; page?: number | null
+  top?: number | null; left?: number | null; discover_full?: boolean | number
+}
 export type Health = { ollama: { state: string; detail: string } }
 export type Answer = {
   state: 'answered' | 'offline' | 'insufficient'

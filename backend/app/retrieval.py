@@ -27,8 +27,9 @@ def terms(value):
             yield from jieba.cut_for_search(token, HMM=False)
 
 
-def chunks(sha, content, page=None, reverse=None):
-    for start, end in paragraph_spans(content, limit=300):
+def chunks(sha, content, page=None, reverse=None, *, window_start=0, window_end=None):
+    for relative_start, relative_end in paragraph_spans(content[window_start:window_end], limit=300):
+        start, end = window_start + relative_start, window_start + relative_end
         while start < end and (content[start].isspace() or (reverse is not None and not reverse[start])):
             start += 1
         while end > start and (content[end - 1].isspace() or (reverse is not None and not reverse[end - 1])):

@@ -77,6 +77,7 @@ class StreamChat:
     def candidates(self, engine, ask):
         if ask.selection:
             with engine.begin() as connection:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
                 return read_sources(connection, self.settings.data, ask)
         return book_chunks(engine, self.settings.data, ask)
 

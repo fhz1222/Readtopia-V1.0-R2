@@ -81,6 +81,7 @@ function PdfPage({ book, pdf, number, zoom, rotation, pages, jump, onLocate }: P
       setScan(!map.text.trim())
       pages.set(number, current)
       setLoaded(current)
+      if (map.text.trim()) void current.indexed().catch(() => {})
     }
     void render().catch(() => { if (!disposed) setError('这一页无法渲染') })
     return () => {

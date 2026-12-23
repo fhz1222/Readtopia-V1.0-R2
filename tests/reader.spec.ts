@@ -60,7 +60,6 @@ test('Chinese PDF selection, zoom, rotation, citation and return', async ({ page
   await page.getByRole('button', { name: '下一页' }).click()
   await page.getByRole('button', { name: /^原文 S1/ }).click()
   await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
-  if (live) await expect(page.getByText(/麻薯留下了爪印/)).toBeVisible()
   await expect(page.locator('[data-page="1"] .citation-rect')).toHaveCount(1)
   for (const operation of ['放大', '旋转 90 度']) {
     await page.getByRole('button', { name: operation }).click()
@@ -126,12 +125,6 @@ test('UTF-8 selection preserves Unicode code-point offsets', async ({ page }) =>
   await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('先读原文。')
   await page.getByRole('button', { name: '返回阅读位置' }).click()
-  await page.getByRole('button', { name: '家园', exact: true }).click()
-  await page.getByRole('button', { name: '查看来信' }).click()
-  await page.locator('.home-choices section').filter({ hasText: '先读原文。' })
-    .getByRole('button', { name: '阅读原文' }).click()
-  await expect(page.getByText(/小蓝留下了一枚羽毛/)).toBeVisible()
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('先读原文。')
 })
 
 test('five source positions in each PDF', async ({ page }) => {
@@ -187,11 +180,11 @@ test('bookshelf deduplicates and restores progress after reload', async ({ page 
     r.request().postDataJSON().page === 1 && r.ok())
   await number.fill('1')
   await firstPageSaved
-  await page.getByRole('button', { name: '家园', exact: true }).click()
+  await page.getByRole('button', { name: '发现', exact: true }).click()
   await page.getByRole('button', { name: '继续阅读', exact: true }).click()
   await expect(number).toHaveValue('1')
   await page.getByRole('button', { name: '下一页' }).click()
-  await expect(page.getByText('鹿苔已放下缎带书签', { exact: true })).toBeVisible()
+  await expect(number).toHaveValue('2')
 })
 
 test('whole-document stream scopes PDF pages and allows stopping and retrying', async ({ page }) => {

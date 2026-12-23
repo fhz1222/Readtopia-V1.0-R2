@@ -182,22 +182,36 @@ def save_page(connection, sha, page, payload):
         raise HTTPException(422, "PDF 解析版本不匹配")
     parsed = payload.model_dump()
     parsed["paragraphs"] = list(paragraph_spans(payload.text))
-    connection.execute(
+    return connection.execute(
         text("""INSERT INTO pages VALUES (:sha, :page, :version, :payload)
-             ON CONFLICT (sha,page) DO UPDATE SET version=excluded.version, payload=excluded.payload"""),
+             ON CONFLICT (sha,page) DO UPDATE SET version=excluded.version, payload=excluded.payload
+             WHERE pages.version <> excluded.version OR pages.payload <> excluded.payload"""),
         {"sha": sha, "page": page, "version": payload.version, "payload": json.dumps(parsed, ensure_ascii=False)},
-    )
+    ).rowcount > 0
 
 
 def read_sources(connection, directory, ask, *, remember=True):
-    book = find_book(connection, ask.sha)
+    return verify_sources(connection, directory, ask.sha, ask.selection, remember=remember)
+
+
+def anchor_matches(content, anchor):
+    return (content[anchor.start:anchor.end] == anchor.quote and
+            content[max(0, anchor.start - 48):anchor.start] == anchor.before and
+            content[anchor.end:anchor.end + 48] == anchor.after)
+
+
+def verify_sources(connection, directory, sha, selection, *, remember=False):
+    book = find_book(connection, sha)
+    raw = original(directory, book).read_bytes().decode("utf-8") if book["kind"] == "txt" else None
     sources = []
-    for anchor in ask.selection:
+    for anchor in selection:
+        if anchor.sha != sha:
+            raise HTTPException(422, "引用不在当前文档内")
         blocks = None
         if book["kind"] == "pdf" and anchor.page is not None:
             row = connection.execute(
                 text("SELECT version,payload FROM pages WHERE sha=:sha AND page=:page"),
-                {"sha": ask.sha, "page": anchor.page},
+                {"sha": sha, "page": anchor.page},
             ).mappings().first()
             if row is None or row["version"] != anchor.version:
                 raise HTTPException(409, "请重新打开这一页并重新选文")
@@ -212,14 +226,10 @@ def read_sources(connection, directory, ask, *, remember=True):
             ):
                 raise HTTPException(422, "PDF 文本项与选区偏移不匹配")
         elif book["kind"] == "txt" and anchor.page is None:
-            content = original(directory, book).read_bytes().decode("utf-8")
+            content = raw
         else:
             raise HTTPException(422, "引用类型与文件不匹配")
-        if (
-            content[anchor.start:anchor.end] != anchor.quote
-            or content[max(0, anchor.start - 48):anchor.start] != anchor.before
-            or content[anchor.end:anchor.end + 48] != anchor.after
-        ):
+        if not anchor_matches(content, anchor):
             raise HTTPException(409, "选文与文档版本不匹配，请重新选文")
         # Index boundaries never change an original anchor. Long paragraphs are
         # split into bounded spans with offsets relative to the normalized page.
@@ -238,7 +248,7 @@ def read_sources(connection, directory, ask, *, remember=True):
         if remember:
             connection.execute(
                 text("INSERT OR IGNORE INTO anchors (sha,payload) VALUES (:sha,:payload)"),
-                {"sha": ask.sha, "payload": anchor.model_dump_json()},
+                {"sha": sha, "payload": anchor.model_dump_json()},
             )
     return sources
 
