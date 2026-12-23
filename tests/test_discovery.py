@@ -4,11 +4,12 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from backend.app.config import NORMALIZATION
 from backend.app.db import open_database
-from backend.app.discovery import Discovery, Letter, NextLetter, candidate_batch, checked_letter, invalidate_page, set_full_scope, store_letter
+from backend.app.discovery import Discovery, Letter, NextLetter, candidate_batch, checked_letter, invalidate_page, set_full_scope, source_cues, store_letter
 from backend.app.documents import verify_sources
 from backend.app.retrieval import Retriever, chunks
 
@@ -96,62 +97,66 @@ def test_cache_history_dedup_and_source_deletion(discovery):
     assert service.snapshot()["history"] == []
 
 
-@pytest.mark.parametrize("source, verified, accepted", [(["E9"], True, False), (["E1"], False, False), (["E1", "E2"], True, True)])
-def test_draft_requires_valid_source_ids_and_semantic_check(discovery, source, verified, accepted):
-    _, _, anchors = discovery
-    replies = []
-
-    def respond(request):
-        replies.append(json.loads(request.content))
-        if len(replies) % 2 == 1:
-            result = {"title": "礼堂记录了哪些细节？", "hint": "看礼堂使用的记录。", "sources": source}
-        else:
-            result = {"audit": "核对原文", "issues": [] if verified else ["无依据"], "sources": source if verified else []}
-        return httpx.Response(200, json={"message": {"content": json.dumps(result)}})
-
-    async def run():
-        async with httpx.AsyncClient(base_url="http://127.0.0.1", transport=httpx.MockTransport(respond)) as client:
-            return await checked_letter(client, "test", [(anchor, False) for anchor in anchors], [])
-
-    result = asyncio.run(run())
-    assert bool(result) is accepted
-    assert len(replies) == (1 if source == ["E9"] else (2 if accepted else 4))
-    if result:
-        assert result[0].body == "\n\n".join(anchor.quote for anchor in anchors)
-        assert result[1] == [(anchor, False) for anchor in anchors]
-
-
-def test_causal_title_is_retried_before_audit(discovery):
-    _, _, anchors = discovery
-    draft = {"sources": ["E1"], "title": "为什么用了两支计数器？", "hint": "留意两支计数器各自记录的内容。"}
-    revised = draft | {"title": "两支计数器分别记录什么？"}
-    replies = iter([draft, revised, {"audit": "原文分别说明了两支设备的用途。", "issues": [], "sources": ["E1"]}])
+def model_replies(anchors, replies):
+    encoded = iter(replies)
 
     async def run():
         transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
-            "message": {"content": json.dumps(next(replies))},
+            "message": {"content": json.dumps(next(encoded))},
         }))
         async with httpx.AsyncClient(base_url="http://127.0.0.1", transport=transport) as client:
-            return await checked_letter(client, "test", [(anchors[0], False)], [])
+            return await checked_letter(client, "test", [(anchor, False) for anchor in anchors], [])
 
-    letter, _ = asyncio.run(run())
-    assert letter.title == revised["title"]
+    return asyncio.run(run())
+
+
+def test_model_cannot_write_an_unsupported_headline(discovery):
+    _, _, anchors = discovery
+    choice = {"cue": "C1", "focus": "method"}
+    with pytest.raises(ValidationError):
+        model_replies(anchors, [choice | {"title": "为什么计数器连续十天排除了这段记录？"}])
+    assert model_replies(anchors, [choice | {"cue": "C99"}]) is None
+    letter, sources = model_replies(anchors, [choice])
+    cue = letter.title.split("「", 1)[1].split("」", 1)[0]
+    assert cue in anchors[0].quote
     assert letter.body == anchors[0].quote
+    assert sources == [(anchors[0], False)]
 
 
-def test_optional_reference_is_checked_before_dropping_it(discovery):
-    _, _, anchors = discovery
-    draft = {"sources": ["E1", "E2"], "title": "礼堂的设备和节目单分别记录了什么？", "hint": "看看活动用到的两种记录。"}
-    first = {"audit": "建议保留 E1。", "issues": [], "sources": ["E1"]}
-    reduced = {"audit": "只剩 E1 后，原文没有节目单。", "issues": ["缺少节目单依据"], "sources": []}
-    replies = iter([draft, first, reduced])
+def test_literal_cues_do_not_split_numbers_or_words():
+    quote = "The station reported a reference reading of 12345.67 with the probe immersed before collecting the data."
+    for cue in source_cues(quote):
+        assert cue in quote
+        assert not cue.endswith(("1234", "12345", "12345.6"))
+    quote = "共有六个无雨日参加记录。阴天和有风日的情况尚未采集，也无法从这批观测中判断。"
+    assert all("连续" not in cue and cue in quote for cue in source_cues(quote))
+    quote = "兄弟俩小时候常到花园玩（叙述者把这一段当作预兆，但当时没人这么想）。他们会沿河找岩洞。"
+    assert source_cues(quote) == ["他们会沿河找岩洞"]
 
-    async def run():
-        transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
-            "message": {"content": json.dumps(next(replies))},
-        }))
-        async with httpx.AsyncClient(base_url="http://127.0.0.1", transport=transport) as client:
-            return await checked_letter(client, "test", [(anchor, False) for anchor in anchors], [])
 
-    _, sources = asyncio.run(run())
-    assert sources == [(anchor, False) for anchor in anchors]
+@pytest.mark.parametrize("related", (True, False))
+def test_two_sources_require_a_relevance_check(discovery, related):
+    _, sha, _ = discovery
+    anchors = list(chunks(sha, "两支计数器分别记录通过人数与回访人数。入场测试在礼堂入口举行。\n\n"
+                              "礼堂的计数器每天会用同一组人工计数核对误差，以便比较设备读数。"))
+    choice = {"cue": "C1", "focus": "comparison"}
+    letter, sources = model_replies(anchors, [choice, {"source": "E2" if related else "none"}])
+    expected = anchors if related else anchors[:1]
+    assert sources == [(anchor, False) for anchor in expected]
+    assert letter.body == "\n\n".join(anchor.quote for anchor in expected)
+    assert ("另一处原文" in letter.title) is related
+
+
+def test_old_generated_titles_leave_current_history_and_queue(discovery):
+    service, sha, anchors = discovery
+    for i, anchor in enumerate(anchors):
+        letter = Letter(title=f"礼堂记录了什么细节{i}？", hint="看看原文。", sources=["E1"], body=anchor.quote)
+        assert store_letter(service.engine, service.chat.settings.data, letter, [(anchor, False)])
+    with service.engine.begin() as conn:
+        conn.execute(text("UPDATE discovery_letters SET rule_version=1"))
+    snapshot = service.snapshot()
+    assert snapshot["current"] is None and not snapshot["history"] and not snapshot["has_next"]
+    assert service.material()[0] == 0
+    with service.engine.begin() as conn:
+        conn.execute(text("UPDATE discovery_letters SET rule_version=0 WHERE id=1"))
+    assert service.snapshot()["current"]["id"] == 1

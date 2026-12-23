@@ -35,6 +35,9 @@ def create_app(settings=None, *, companion=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.db = open_database(settings.data)
+        with app.state.db.begin() as connection:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            promote_if_empty(connection)
         app.state.discovery = Discovery(app.state.db, chat)
         worker = asyncio.create_task(app.state.discovery.run())
         try:
