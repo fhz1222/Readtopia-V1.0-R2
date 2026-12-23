@@ -10,14 +10,16 @@ import { usePreferences } from './prefs'
 import { HomePanel, type View } from './Home'
 import { homeAction, type GameAction, type HomeCard, type HomeState } from './home-api'
 import { Knowledge, plantCard, type SourceCard } from './Knowledge'
+import { Practice, type PracticeSource } from './Practice'
 import { useReadingReward } from './useReadingReward'
 import './styles.css'
 
 type OpenBook = Book & { pdf?: PDFDocumentProxy; txt?: string }
-type CardOrigin = { view: 'blue' | 'knowledge'; id: number }
+type CardOrigin = { view: 'blue' | 'knowledge' | 'practice'; id: number }
 type CardJump = SourceCard & { view: CardOrigin['view'] }
 const questionDefault = '请用通俗的话解释这段原文。'
-const navigation: [View, string][] = [['home', '家园'], ['reader', '书房'], ['knowledge', '知识花园'], ['garden', '菜园'], ['animals', '图鉴']]
+const navigation: [View, string][] = [['home', '家园'], ['reader', '书房'], ['knowledge', '知识花园'],
+  ['practice', '理解练习'], ['garden', '菜园'], ['animals', '图鉴']]
 const samples = [
   { key: 'zh', file: 'lake-report-zh.pdf', title: '湖畔水温观测', type: '中文单栏 · PDF' },
   { key: 'en', file: 'trail-report-en.pdf', title: 'Trail Sensor Pilot', type: '英文双栏 · PDF' },
@@ -34,6 +36,8 @@ function App() {
   const [cardFocus, setCardFocus] = useState<CardOrigin>()
   const [planting, setPlanting] = useState(false)
   const [plantNotice, setPlantNotice] = useState('')
+  const [practiceSource, setPracticeSource] = useState<PracticeSource>()
+  const [preparingPractice, setPreparingPractice] = useState(false)
   const [readerMark, setReaderMark] = useState('')
   const gamePending = useRef(false)
   const lastGameRequest = useRef<{ action: string; id: string }>(null)
@@ -274,6 +278,23 @@ function App() {
     }
   }
 
+  async function beginPractice() {
+    if (!book || !selection.length) return
+    const anchors = selection
+    setPreparingPractice(true)
+    setGameIssue('')
+    try {
+      if (anchors.reduce((sum, anchor) => sum + anchor.end - anchor.start, 0) > 6000) {
+        throw new Error('请选择不超过 6000 字的原文')
+      }
+      await indexSelection(anchors)
+      setPracticeSource({ title: book.name, selection: anchors })
+      changeView('practice')
+    } catch (failure) {
+      setGameIssue(failure instanceof Error ? failure.message : '暂时无法载入选段')
+    } finally { setPreparingPractice(false) }
+  }
+
   async function plant(anchors: Anchor[], fromSelection: boolean) {
     setPlanting(true)
     setGameIssue('')
@@ -337,7 +358,7 @@ function App() {
   }
 
   async function remove(item: Book) {
-    if (!window.confirm('删除「' + item.name + '」及本地副本、索引、阅读进度和相关知识卡片与笔记？')) return
+    if (!window.confirm('删除「' + item.name + '」及本地副本、索引、阅读进度、收藏笔记和相关练习题？')) return
     try {
       await progress.current
       await json('/books/' + item.sha, 'DELETE')
@@ -348,6 +369,7 @@ function App() {
         setHistory([])
         setJump(null)
       }
+      setPracticeSource(source => source?.selection[0]?.sha === item.sha ? undefined : source)
       await refreshShelf()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '删除失败')
@@ -490,7 +512,7 @@ function App() {
       <div className="brand"><span className="brand-mark" aria-hidden="true">R</span><div><strong>Readtopia</strong><small>湖畔书屋</small></div></div>
       <nav aria-label="主导航" className="main-navigation">
         {navigation.map(([key, name]) => <button key={key} aria-current={view === key ? 'page' : undefined}
-          disabled={asking || loading} onClick={() => changeView(key)}>{name}</button>)}
+          disabled={asking || loading || preparingPractice} onClick={() => changeView(key)}>{name}</button>)}
       </nav>
       <div className="connection" title={connection?.detail}>
         <span className={connection?.state === 'ready' ? 'dot ready' : 'dot'} aria-hidden="true" />
@@ -498,7 +520,7 @@ function App() {
         <button type="button" onClick={() => void refresh()}>刷新</button>
       </div>
     </header>
-    {view !== 'reader' && view !== 'knowledge' && <HomePanel view={view} state={home} cards={cards} recent={recent}
+    {view !== 'reader' && view !== 'knowledge' && view !== 'practice' && <HomePanel view={view} state={home} cards={cards} recent={recent}
       issue={gameIssue} busy={gameBusy || planting} onAction={action => void doGame(action)}
       onRead={withBookmark => void readFromHome(withBookmark)} onNavigate={changeView}
       onCard={card => openCard(card, 'blue')} onPlant={anchors => void plant(anchors, false)}
@@ -508,6 +530,10 @@ function App() {
     <Knowledge active={view === 'knowledge'} balance={home?.balance} onRead={() => void readFromHome(false)}
       focus={cardFocus?.view === 'knowledge' ? cardFocus.id : undefined}
       onOpen={card => openCard(card, 'knowledge')} onChange={() => void refreshHome()} />}
+    {(view === 'practice' || (view === 'reader' && cardOrigin?.view === 'practice')) &&
+      <Practice active={view === 'practice'} source={practiceSource}
+        focus={cardFocus?.view === 'practice' ? cardFocus.id : undefined}
+        onRead={() => void readFromHome(false)} onOpen={(id, anchor) => openCard({ id, anchor }, 'practice')} />}
     <div className="workspace" hidden={view !== 'reader'}>
       <aside className="shelf">
         <h2>阅读台</h2>
@@ -556,7 +582,7 @@ function App() {
           </div>}
           {history.length > 0 && <button onClick={back}>返回阅读位置</button>}
           {cardOrigin && <button disabled={loading || asking} onClick={() => returnToCard(cardOrigin)}>
-            {cardOrigin.view === 'blue' ? '返回小蓝的来信' : '返回知识花园'}
+            {cardOrigin.view === 'blue' ? '返回小蓝的来信' : cardOrigin.view === 'practice' ? '返回理解练习' : '返回知识花园'}
           </button>}
           {book && <button disabled={gameBusy} onClick={() => void doGame({ action: 'finish_book', sha: book.sha })}>标记读完</button>}
         </div>
@@ -589,8 +615,12 @@ function App() {
         {selection.length > 0 && <blockquote>
           {selection.map((anchor) => <p key={anchor.page ?? 'txt'}>{anchor.page !== null && <small>第 {anchor.page} 页 </small>}{anchor.quote}</p>)}
         </blockquote>}
-        {selection.length > 0 && <button className="lake-button" disabled={asking || planting}
-          onClick={() => void plant(selection, true)}>种进知识花园</button>}
+        {selection.length > 0 && <div className="knowledge-actions">
+          <button className="lake-button" disabled={asking || planting || preparingPractice}
+            onClick={() => void plant(selection, true)}>种进知识花园</button>
+          <button className="lake-button" disabled={asking || planting || preparingPractice}
+            onClick={() => void beginPractice()}>{preparingPractice ? '正在准备选段…' : '用选段出题'}</button>
+        </div>}
         {plantNotice && view === 'reader' && <p className="reader-reward" role="status">{plantNotice}</p>}
         <form onSubmit={(event) => { event.preventDefault(); void explain() }}>
           <label htmlFor="question">向麻薯提问</label>

@@ -97,6 +97,7 @@
 .knowledge-card blockquote { margin: 12px 0; padding: 10px 14px; border-left: 3px solid #85ab91; background: #eff5ee; }
 .quiz-evidence h4 { margin: 10px 0 0; }
 .quiz-evidence p { margin: 0 0 8px; }
+.practice-start { margin-top: 10px; }
 .knowledge-actions + .knowledge-actions, .knowledge-note-form { margin-top: 10px; }
 .knowledge-note-form label, .knowledge-note-form textarea { display: block; width: min(100%, 550px); margin-bottom: 8px; }
 .knowledge-note { color: var(--muted); }

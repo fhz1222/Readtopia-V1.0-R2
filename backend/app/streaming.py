@@ -89,15 +89,16 @@ class StreamChat:
         response.raise_for_status()
         return response.json()["message"]["content"].strip()[:500]
 
-    async def grounded_book_answer(self, client, question, sources, *, rules=BOOK_RULES):
+    async def grounded_book_answer(self, client, question, sources, *, rules=BOOK_RULES, focus=None):
         evidence = {f"E{i}": item for i, item in enumerate(evidence_lines(sources), 1)}
         context = "\n".join(f"{key}：{quote}" for key, (quote, _) in evidence.items())
+        focus_context = f"\n\n选段：\n{focus}" if focus else ""
         schema = EvidenceChoice.model_json_schema()
         schema["properties"]["ids"]["items"]["enum"] = list(evidence)
         response = await client.post("/api/chat", json=payload(
             self.settings.model, [
                 {"role": "system", "content": rules},
-                {"role": "user", "content": f"问题：{question}\n\n候选原文：\n{context}"},
+                {"role": "user", "content": f"问题：{question}{focus_context}\n\n候选原文：\n{context}"},
             ], stream=False, format=schema, limit=128
         ))
         response.raise_for_status()

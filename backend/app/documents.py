@@ -189,7 +189,7 @@ def save_page(connection, sha, page, payload):
     )
 
 
-def read_sources(connection, directory, ask):
+def read_sources(connection, directory, ask, *, remember=True):
     book = find_book(connection, ask.sha)
     sources = []
     for anchor in ask.selection:
@@ -235,10 +235,11 @@ def read_sources(connection, directory, ask):
             if begin >= window_end:
                 break
         sources.append((anchor, "\n\n".join(neighbors)))
-        connection.execute(
-            text("INSERT OR IGNORE INTO anchors (sha,payload) VALUES (:sha,:payload)"),
-            {"sha": ask.sha, "payload": anchor.model_dump_json()},
-        )
+        if remember:
+            connection.execute(
+                text("INSERT OR IGNORE INTO anchors (sha,payload) VALUES (:sha,:payload)"),
+                {"sha": ask.sha, "payload": anchor.model_dump_json()},
+            )
     return sources
 
 

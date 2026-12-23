@@ -3,10 +3,9 @@ import { json } from './api'
 import type { Anchor } from './anchors'
 
 export type SourceCard = { id: number; anchor: Anchor }
-type Quiz = { question: string; evidence: { quote: string; anchor: Anchor }[] }
 type Card = SourceCard & {
-  title: string; prompt: string; note: string; due: string; level: number; round: number
-  ready: boolean; skipped_today: boolean; quiz: Quiz | null
+  title: string; note: string; due: string; level: number; round: number
+  ready: boolean; skipped_today: boolean
 }
 export type PlantResult = { ids: number[]; created: number; sunshine: number }
 export function plantCard(selection: Anchor[]) {
@@ -30,8 +29,6 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
   const [issue, setIssue] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const [generating, setGenerating] = useState<number>()
-  const [quizNotice, setQuizNotice] = useState<{ card: number; message: string }>()
   const request = useRef<{ key: string; id: string }>(null)
 
   useEffect(() => {
@@ -96,31 +93,6 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
     } finally { setBusy(false) }
   }
 
-  async function askForQuiz(card: Card) {
-    setBusy(true)
-    setGenerating(card.id)
-    setQuizNotice(undefined)
-    setIssue('')
-    try {
-      const result = await json<{ state: 'ready'; card: Card } | { state: 'offline' | 'insufficient' }>(
-        '/cards/' + card.id + '/quiz', 'POST',
-      )
-      if (result.state === 'ready') {
-        update(result.card)
-        setRevealed(previous => previous === card.id ? undefined : previous)
-      } else {
-        setQuizNotice({ card: card.id, message: result.state === 'offline'
-          ? '本地模型离线，可以继续用原文回顾这张卡。'
-          : '收藏位置之前的原文暂时无法支持一道理解题，可以继续用原文回顾。' })
-      }
-    } catch (failure) {
-      setQuizNotice({ card: card.id, message: failure instanceof Error ? failure.message : '出题失败，请重试。' })
-    } finally {
-      setGenerating(undefined)
-      setBusy(false)
-    }
-  }
-
   const due = cards?.filter(card => card.ready) ?? []
   const saved = cards?.filter(card => !card.ready) ?? []
   const renderCard = (card: Card) => <section className="knowledge-card" id={'knowledge-card-' + card.id}
@@ -129,17 +101,8 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
       <h3>{card.title}{card.anchor.page !== null && ' · 第 ' + card.anchor.page + ' 页'}</h3>
       <span>{growth[card.level]}</span>
     </div>
-    {(card.ready || card.quiz) && <p>{card.quiz?.question ?? card.prompt}</p>}
     {!card.ready && <p>{card.skipped_today ? '今天已跳过' : '下次回顾 ' + card.due}</p>}
-    {revealed === card.id && (card.quiz ? <div className="quiz-evidence">
-      <h4>参考答案与原文</h4>
-      {card.quiz.evidence.map(({ quote, anchor }, index) => <blockquote key={index}>
-        <p>{quote}</p>
-        <button className="lake-button" onClick={() => onOpen({ id: card.id, anchor })}>
-          {anchor.page === null ? `定位原文 ${index + 1}` : `定位第 ${anchor.page} 页原文`}
-        </button>
-      </blockquote>)}
-    </div> : <blockquote>{card.anchor.quote}</blockquote>)}
+    {revealed === card.id && <blockquote>{card.anchor.quote}</blockquote>}
     {card.note && editing !== card.id && <p className="knowledge-note">{card.note}</p>}
     {editing === card.id && <form className="knowledge-note-form" onSubmit={event => {
       event.preventDefault()
@@ -154,18 +117,14 @@ export function Knowledge({ active, balance, focus, onOpen, onChange, onRead }: 
     </form>}
     <div className="knowledge-actions">
       <button className="lake-button solid" onClick={() => setRevealed(revealed === card.id ? undefined : card.id)}>
-        {revealed === card.id ? '收起答案' : card.ready || card.quiz ? '揭晓答案' : '查看收藏原文'}
+        {revealed === card.id ? '收起收藏原文' : '查看收藏原文'}
       </button>
       <button className="lake-button" disabled={busy} onClick={() => onOpen(card)}>阅读原文</button>
-      {!card.quiz && <button className="lake-button" disabled={busy} onClick={() => void askForQuiz(card)}>
-        {generating === card.id ? '正在从已读原文出题…' : '让麻薯出理解题'}
-      </button>}
       {editing !== card.id && <button className="lake-button" disabled={busy} onClick={() => {
         setEditing(card.id)
         setNote(card.note)
       }}>{card.note ? '编辑笔记' : '添加笔记'}</button>}
     </div>
-    {quizNotice?.card === card.id && <p role="status">{quizNotice.message}</p>}
     {card.ready && <div className="knowledge-actions" aria-label="回顾反馈">
       {feedbacks.map(([value, label]) => <button key={value} className="lake-button"
         disabled={busy || (value !== 'skip' && revealed !== card.id)} onClick={() => void sendFeedback(card, value)}>{label}</button>)}

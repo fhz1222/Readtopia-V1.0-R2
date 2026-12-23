@@ -1,6 +1,9 @@
+import asyncio
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -125,3 +128,45 @@ def test_quiz_scope_stops_inside_the_saved_passage_for_txt_and_pdf(garden):
         update={"page": 3, "end": 10},
     ))
     assert [(item.page, item.quote) for item in pdf] == [(1, QUOTES[0]), (3, QUOTES[2][:10])]
+from backend.app import card_quiz
+from backend.app.companion import Claim
+
+
+def test_quiz_retries_from_saved_passage_after_unrelated_draft(garden, monkeypatch):
+    game, directory, _ = garden
+    collection = anchor(1)
+    req = card_quiz.PracticeRequest(selection=[collection])
+    questions = iter(["人物为什么作出了之前的决定？", "这段写了什么变化？", "原文在哪里观察到变化？"])
+    checked = []
+
+    async def model_request(request):
+        return httpx.Response(200, json={
+            "message": {"content": card_quiz.Draft(question=next(questions)).model_dump_json()},
+        })
+
+    async def verify(client, question, sources, *, rules, focus):
+        assert focus == collection.quote
+        checked.append(sources)
+        if len(checked) == 1:
+            return []
+        return [(Claim(explanation=collection.quote, evidence_ids=["E1"]), {"E1": collection})]
+
+    create_client = httpx.AsyncClient
+    monkeypatch.setattr(card_quiz.httpx, "AsyncClient",
+                        lambda **options: create_client(transport=httpx.MockTransport(model_request), **options))
+    monkeypatch.setattr(card_quiz, "select_context", lambda *_: [anchor(0), collection])
+    chat = SimpleNamespace(
+        settings=SimpleNamespace(ollama="http://127.0.0.1:11434", model="test", data=directory),
+        companion=SimpleNamespace(status=lambda: {"state": "ready"}),
+        queue=asyncio.Lock(), grounded_book_answer=verify,
+    )
+    result = asyncio.run(card_quiz.generate_quiz(chat, game, req))
+    assert checked == [[anchor(0), collection], [collection]]
+    assert result["state"] == "ready"
+    assert result["item"]["question"] == "这段写了什么变化？"
+    assert result["item"]["evidence"] == [{"quote": collection.quote, "anchor": collection.model_dump()}]
+    next_quiz = asyncio.run(card_quiz.generate_quiz(chat, game, req))
+    assert next_quiz["item"]["id"] != result["item"]["id"]
+    assert len(card_quiz.practice_questions(game.engine)) == 2
+    assert cards(game) == [] and discoveries(game.engine) == []
+    assert game.snapshot()["balance"] == 10

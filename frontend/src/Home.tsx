@@ -4,7 +4,7 @@ import type { Anchor } from './anchors'
 import { crops, type Animal, type Crop, type GameAction, type HomeCard, type HomeState } from './home-api'
 import './home.css'
 
-export type View = 'home' | 'reader' | 'garden' | 'animals' | 'blue' | 'knowledge'
+export type View = 'home' | 'reader' | 'garden' | 'animals' | 'blue' | 'knowledge' | 'practice'
 
 type Props = {
   view: View
