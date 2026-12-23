@@ -13,6 +13,7 @@ from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
 from . import knowledge
+from .card_quiz import generate_quiz
 from .companion import Companion
 from .config import NORMALIZATION, ROOT, SAMPLE_FILES, Settings
 from .db import open_database
@@ -112,6 +113,10 @@ def create_app(settings=None, *, companion=None):
     @app.post("/api/cards/{card_id}/reviews")
     def review_card(card_id: int, req: knowledge.Review):
         return knowledge.review(app.state.game, card_id, req)
+
+    @app.post("/api/cards/{card_id}/quiz")
+    async def card_quiz(card_id: int):
+        return await generate_quiz(chat, app.state.game, card_id)
 
     @app.get("/home-art/{name}")
     def home_art(name: str):

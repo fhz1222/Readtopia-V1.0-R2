@@ -68,6 +68,7 @@ def public_card(row, day):
     anchor = json.loads(row["anchor"])
     return {key: row[key] for key in ("id", "title", "note", "due", "level", "round")} | {
         "anchor": anchor, "prompt": recall_prompt(anchor["quote"]),
+        "quiz": json.loads(row["quiz"]) if row["quiz"] else None,
         "ready": row["due"] <= day and row["skipped"] != day,
         "skipped_today": row["skipped"] == day,
     }

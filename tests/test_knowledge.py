@@ -6,9 +6,10 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from backend.app.db import open_database
-from backend.app.documents import Anchor
+from backend.app.documents import Anchor, BookAsk
 from backend.app.game import Action, Game, date_at
 from backend.app.knowledge import Note, Plant, Review, cards, discoveries, edit_note, plant, review
+from backend.app.retrieval import book_chunks
 
 SHA = "b" * 64
 QUOTES = ["原始段落 " + str(i) + " 描述了湖畔观察到的变化。" for i in range(5)]
@@ -98,3 +99,29 @@ def test_review_intervals_skip_retry_and_daily_rewards(garden):
     result = review(game, 1, Review(request=uuid4(), round=7, feedback="forgot"))
     assert result["card"]["level"] == 0
     assert result["card"]["due"] == (date.fromisoformat(date_at(clock[0])) + timedelta(days=1)).isoformat()
+
+
+def test_quiz_scope_stops_inside_the_saved_passage_for_txt_and_pdf(garden):
+    game, directory, _ = garden
+    ask = BookAsk(sha=SHA, question="出一道理解题")
+    limit = anchor(1).end - 6
+    txt = book_chunks(game.engine, directory, ask, through_anchor=anchor(1).model_copy(update={"end": limit}))
+    assert any(item.quote == QUOTES[0] for item in txt)
+    assert max(item.end for item in txt) == limit
+    assert all(QUOTES[2] not in item.quote for item in txt)
+
+    import json
+    from backend.app.config import NORMALIZATION
+
+    with game.engine.begin() as conn:
+        conn.execute(text("UPDATE books SET kind='pdf' WHERE sha=:sha"), {"sha": SHA})
+        for page in [1, 3, 4]:
+            raw = QUOTES[page - 1]
+            conn.execute(text("INSERT INTO pages(sha,page,version,payload) VALUES(:sha,:page,:version,:payload)"), {
+                "sha": SHA, "page": page, "version": NORMALIZATION,
+                "payload": json.dumps({"text": raw, "reverseMap": [[[0, i], [0, i+1]] for i in range(len(raw))]}),
+            })
+    pdf = book_chunks(game.engine, directory, ask, through_anchor=anchor(1).model_copy(
+        update={"page": 3, "end": 10},
+    ))
+    assert [(item.page, item.quote) for item in pdf] == [(1, QUOTES[0]), (3, QUOTES[2][:10])]

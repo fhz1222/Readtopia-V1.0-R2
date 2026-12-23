@@ -43,28 +43,33 @@ def chunks(sha, content, page=None, reverse=None):
         )
 
 
-def book_chunks(engine, directory, ask):
+def book_chunks(engine, directory, ask, *, through_anchor=None):
+    page_limit = through_anchor.page if through_anchor else ask.through_page
+    offset_limit = through_anchor.end if through_anchor and through_anchor.page is None else ask.through_offset
     with engine.connect() as connection:
         book = find_book(connection, ask.sha)
         if book["kind"] == "txt":
-            if ask.through_page is not None:
+            if page_limit is not None:
                 raise HTTPException(422, "TXT 使用字符范围")
             content = original(directory, book).read_bytes().decode("utf-8")
-            return list(chunks(ask.sha, content[:ask.through_offset]))
-        if ask.through_offset is not None or ask.through_page is None:
+            return list(chunks(ask.sha, content[:offset_limit]))
+        if offset_limit is not None or page_limit is None:
             raise HTTPException(422, "请选择 PDF 阅读范围")
         rows = list(connection.execute(text(
             "SELECT page,payload FROM pages WHERE sha=:sha AND version=:version AND page<=:last ORDER BY page"
-        ), {"sha": ask.sha, "version": NORMALIZATION, "last": ask.through_page}))
-    if len(rows) != ask.through_page:
+        ), {"sha": ask.sha, "version": NORMALIZATION, "last": page_limit}))
+    if not through_anchor and len(rows) != page_limit:
         raise HTTPException(409, "阅读范围尚未完成索引，请重试")
     result = []
     for number, payload in rows:
         raw = json.loads(payload)
         reverse = raw.get("reverseMap")
         if reverse is None:
+            if through_anchor:
+                continue
             raise HTTPException(409, "请重新索引此 PDF")
-        result.extend(chunks(ask.sha, raw["text"], number, reverse))
+        end = through_anchor.end if through_anchor and number == page_limit else None
+        result.extend(chunks(ask.sha, raw["text"][:end], number, reverse))
     return result
 
 

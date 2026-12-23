@@ -79,6 +79,8 @@ test('home to reading reward, sunflower harvest and duck encounter', async ({ pa
   await expect(letter.getByText('已读', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '知识花园', exact: true }).click()
   const card = page.locator('.knowledge-card').filter({ hasText: 'reading-note.txt' })
+  await card.getByRole('button', { name: '让麻薯出理解题' }).click()
+  await expect(card.getByText('本地模型离线，可以继续用原文回顾这张卡。')).toBeVisible()
   await expect(card.getByRole('button', { name: '记得', exact: true })).toBeDisabled()
   await card.getByRole('button', { name: '添加笔记' }).click()
   await card.getByRole('textbox', { name: '笔记' }).fill('先找结论，再看适用范围。')
@@ -117,4 +119,47 @@ test('home to reading reward, sunflower harvest and duck encounter', async ({ pa
   await page.getByRole('button', { name: '摸摸头' }).click()
   await expect(page.locator('.bond-row')).toContainText('3 / 100')
   await page.screenshot({ path: info.outputPath('animals.png') })
+})
+
+test('Ollama creates a knowledge question with an earlier source and saves it', async ({ page }) => {
+  test.skip(process.env.READTOPIA_LIVE_TEST !== '1', 'Requires local Ollama')
+  const earlier = '因为暴雨使一楼进水，林舟担心箱子里的手稿被泡坏。'
+  const selected = '林舟决定把装手稿的箱子搬到二楼。'
+  const unread = '第二天，林舟才发现箱子里藏着一把铜钥匙。'
+  await page.goto('/')
+  await page.getByRole('button', { name: '书房', exact: true }).click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: '手稿.txt', mimeType: 'text/plain', buffer: Buffer.from([earlier, selected, unread].join('\n\n')),
+  })
+  const original = page.locator('.txt-page')
+  await expect(original).toContainText(selected)
+  await original.evaluate((node, quote) => {
+    const text = node.firstChild as Text
+    const start = text.data.indexOf(quote)
+    const range = document.createRange()
+    range.setStart(text, start)
+    range.setEnd(text, start + quote.length)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    node.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }))
+  }, selected)
+  await page.getByRole('button', { name: '种进知识花园' }).click()
+  await expect(page.getByText(/已种进知识花园/)).toBeVisible()
+  await page.getByRole('button', { name: '知识花园', exact: true }).click()
+  const card = page.locator('.knowledge-card').filter({ hasText: '手稿.txt' })
+  await card.getByRole('button', { name: '让麻薯出理解题' }).click()
+  await expect(card.getByText(/为什么|为何|什么原因|出于什么/)).toBeVisible({ timeout: 120_000 })
+  await card.getByRole('button', { name: '揭晓答案' }).click()
+  const evidence = card.locator('.quiz-evidence blockquote').filter({ hasText: earlier })
+  await expect(evidence).toBeVisible()
+  await expect(card).not.toContainText(unread)
+  await evidence.getByRole('button', { name: /定位原文/ }).click()
+  await expect(page.getByText('已定位到原句', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(earlier)
+  await page.getByRole('button', { name: '返回知识花园' }).click()
+  await expect(card).toBeFocused()
+  await page.reload()
+  await page.getByRole('button', { name: '知识花园', exact: true }).click()
+  await expect(card.getByText(/为什么|为何|什么原因|出于什么/)).toBeVisible()
+  await expect(card.getByRole('button', { name: '让麻薯出理解题' })).toHaveCount(0)
 })
